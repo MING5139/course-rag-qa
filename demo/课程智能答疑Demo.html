@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>知课 · 课程智能答疑 Demo</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f766e'/%3E%3Cpath d='M16 18h22a8 8 0 0 1 8 8v22H24a8 8 0 0 0-8 0V18Z' fill='white'/%3E%3Cpath d='M24 26h14M24 33h10' stroke='%230f766e' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --ink: #18232d;
+      --muted: #687681;
+      --canvas: #f4f7f8;
+      --paper: #ffffff;
+      --teal: #0f766e;
+      --teal-dark: #123d38;
+      --teal-soft: #e6f4f1;
+      --amber: #b45309;
+      --line: #dfe7e9;
+      --danger: #b42318;
+      --radius: 12px;
+      --shadow: 0 12px 32px rgba(24, 35, 45, .12);
+    }
+    * { box-sizing: border-box; }
+    html { color-scheme: light; }
+    body { margin: 0; color: var(--ink); background: var(--canvas); font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif; font-size: 15px; line-height: 1.6; }
+    button, input, textarea, select { font: inherit; }
+    button, select { cursor: pointer; }
+    button { min-height: 44px; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid rgba(15, 118, 110, .28); outline-offset: 2px; }
+    button:disabled { cursor: not-allowed; opacity: .48; }
+    .icon { width: 20px; height: 20px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    .hidden { display: none !important; }
+    .muted { color: var(--muted); }
+    .small { font-size: 13px; }
+    .btn { border: 1px solid transparent; border-radius: 9px; padding: 9px 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; background: var(--paper); color: var(--ink); transition: background .16s ease, border-color .16s ease; }
+    .btn-primary { background: var(--teal); color: white; }
+    .btn-primary:hover { background: #0b655e; }
+    .btn-secondary { border-color: var(--line); }
+    .btn-secondary:hover { background: #f0f5f5; border-color: #bdcdcf; }
+    .btn-ghost { background: transparent; color: var(--muted); }
+    .btn-ghost:hover { background: rgba(15, 118, 110, .08); color: var(--teal); }
+    .btn-danger { color: var(--danger); background: #fff5f4; border-color: #f5d2ce; }
+    .btn-sm { min-height: 38px; padding: 6px 11px; font-size: 13px; }
+    .icon-btn { width: 44px; padding: 0; }
+    .badge { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .badge-ready { color: #087365; background: #e5f5ef; }
+    .badge-processing { color: #92610a; background: #fff4d8; }
+    .badge-failed { color: var(--danger); background: #fff0ee; }
+    .badge-neutral { color: #55656e; background: #edf2f3; }
+
+    /* 登录视图 */
+    #login-view { min-height: 100vh; display: grid; background: var(--paper); }
+    .login-brand { padding: 40px 28px; color: white; background: var(--teal-dark); display: flex; flex-direction: column; justify-content: space-between; gap: 42px; }
+    .brand { display: inline-flex; align-items: center; gap: 11px; font-size: 20px; font-weight: 700; letter-spacing: .02em; }
+    .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px; background: var(--teal); color: white; }
+    .login-brand .brand-mark { background: rgba(255, 255, 255, .13); }
+    .login-intro { max-width: 540px; margin: auto 0; }
+    .login-intro h1 { margin: 0 0 20px; font-size: clamp(32px, 5vw, 54px); line-height: 1.18; letter-spacing: -.035em; }
+    .login-intro p { margin: 0; max-width: 36em; color: #c9ded9; font-size: 17px; }
+    .demo-flow { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; color: #d8e7e4; font-size: 13px; }
+    .demo-flow li { display: flex; align-items: center; gap: 10px; }
+    .flow-num { display: grid; place-items: center; width: 25px; height: 25px; border: 1px solid #70958e; border-radius: 50%; font-size: 12px; }
+    .login-panel { padding: 40px 24px; display: grid; place-items: center; }
+    .login-box { width: min(100%, 460px); }
+    .login-box h2 { margin: 0 0 8px; font-size: 28px; }
+    .login-box > p { margin: 0 0 28px; color: var(--muted); }
+    .role-options { display: grid; gap: 14px; }
+    .role-card { width: 100%; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: white; text-align: left; display: flex; align-items: center; gap: 16px; color: var(--ink); }
+    .role-card:hover, .role-card.selected { border-color: var(--teal); background: var(--teal-soft); }
+    .role-icon { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 10px; background: var(--canvas); color: var(--teal); }
+    .role-card.selected .role-icon { background: white; }
+    .role-copy { flex: 1; min-width: 0; }
+    .role-copy strong, .role-copy span { display: block; }
+    .role-copy strong { font-size: 17px; }
+    .role-copy span { color: var(--muted); font-size: 13px; }
+    .login-enter { width: 100%; margin-top: 20px; }
+    .demo-note { margin-top: 18px; text-align: center; color: var(--muted); font-size: 12px; }
+
+    /* 应用框架 */
+    #app-view { min-height: 100vh; }
+    .app-shell { min-height: 100vh; }
+    .sidebar { background: var(--teal-dark); color: #e8f1ef; padding: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px; z-index: 20; }
+    .sidebar .brand { margin-right: auto; }
+    .side-nav { display: flex; gap: 6px; width: 100%; overflow-x: auto; }
+    .nav-item { min-height: 44px; padding: 9px 13px; border: 0; border-radius: 8px; background: transparent; color: #bcd2ce; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+    .nav-item:hover { background: rgba(255, 255, 255, .07); color: white; }
+    .nav-item.active { background: rgba(255, 255, 255, .13); color: white; }
+    .sidebar-user { display: none; }
+    .workspace { min-width: 0; }
+    .topbar { min-height: 68px; padding: 12px 18px; border-bottom: 1px solid var(--line); background: rgba(255, 255, 255, .96); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .breadcrumb { min-width: 0; }
+    .breadcrumb strong { display: block; font-size: 16px; }
+    .breadcrumb span { display: block; color: var(--muted); font-size: 12px; }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; }
+    .role-switch-wrap { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+    .role-switch { min-height: 42px; border: 1px solid var(--line); border-radius: 8px; padding: 7px 32px 7px 11px; background: white; color: var(--ink); }
+    .main-content { padding: 22px 16px 36px; max-width: 1540px; margin: 0 auto; }
+    .page-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 22px; }
+    .page-head h1 { margin: 0 0 4px; font-size: 26px; line-height: 1.3; letter-spacing: -.02em; }
+    .page-head p { margin: 0; color: var(--muted); }
+    .head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .summary-band { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); overflow: hidden; }
+    .summary-item { min-width: 0; padding: 17px 14px; border-right: 1px solid var(--line); }
+    .summary-item:last-child { border-right: 0; }
+    .summary-item strong { display: block; font-size: 24px; line-height: 1.25; }
+    .summary-item span { color: var(--muted); font-size: 12px; }
+    .section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+    .section-title h2 { margin: 0; font-size: 17px; }
+    .course-grid { display: grid; gap: 14px; }
+    .course-card { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+    .course-card-top { display: flex; align-items: flex-start; gap: 13px; }
+    .course-symbol { width: 44px; height: 44px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 10px; background: var(--teal-soft); color: var(--teal); }
+    .course-card h3 { margin: 0; font-size: 18px; }
+    .course-card p { margin: 12px 0 16px; color: var(--muted); min-height: 48px; }
+    .course-meta { display: flex; flex-wrap: wrap; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+    .course-meta span { display: inline-flex; align-items: center; gap: 5px; }
+    .course-meta .icon { width: 16px; height: 16px; }
+    .course-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .panel { border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); overflow: hidden; }
+    .panel-toolbar { padding: 14px 16px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .course-select { min-height: 42px; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 34px 8px 11px; background: white; color: var(--ink); }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; min-width: 720px; border-collapse: collapse; table-layout: fixed; }
+    th, td { padding: 14px 16px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+    th { background: #f8fafb; color: var(--muted); font-size: 12px; font-weight: 600; }
+    tbody tr:last-child td { border-bottom: 0; }
+    .file-cell { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .file-cell .icon { color: var(--teal); }
+    .file-name { min-width: 0; }
+    .file-name strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .file-name span { color: var(--muted); font-size: 12px; }
+    .row-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+    .error-text { display: block; margin-top: 4px; color: var(--danger); font-size: 12px; }
+    .empty-state { padding: 48px 20px; text-align: center; color: var(--muted); }
+    .empty-state .icon { width: 40px; height: 40px; margin-bottom: 10px; color: #8fa5a5; }
+
+    /* 问答视图 */
+    .chat-page { margin: -22px -16px -36px; height: calc(100dvh - 196px); min-height: 560px; }
+    .chat-layout { position: relative; height: 100%; min-height: 0; background: white; }
+    .sessions-panel { display: none; border-right: 1px solid var(--line); background: #f8fafb; padding: 16px 12px; }
+    .sessions-panel.mobile-open { display: block; position: absolute; inset: 0 auto 0 0; z-index: 30; width: min(82vw, 300px); box-shadow: var(--shadow); }
+    .new-chat-btn { width: 100%; margin-bottom: 14px; }
+    .session-list { display: grid; gap: 5px; }
+    .session-item { width: 100%; min-height: 56px; padding: 10px 12px; border: 0; border-radius: 8px; background: transparent; text-align: left; color: var(--ink); }
+    .session-item:hover { background: #edf3f3; }
+    .session-item.active { background: var(--teal-soft); color: var(--teal); }
+    .session-item strong, .session-item span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .session-item strong { font-size: 13px; }
+    .session-item span { color: var(--muted); font-size: 11px; }
+    .conversation-panel { min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column; }
+    .chat-head { min-height: 70px; padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .chat-course { min-width: 0; }
+    .chat-course strong { display: block; font-size: 16px; }
+    .chat-course span { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
+    .online-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--teal); }
+    .chat-messages { flex: 1; min-height: 0; overflow-y: auto; width: min(100%, 880px); margin: 0 auto; padding: 24px 16px; }
+    .message { display: flex; gap: 11px; margin-bottom: 24px; }
+    .message.user { justify-content: flex-end; }
+    .avatar { width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 9px; background: var(--teal-soft); color: var(--teal); }
+    .avatar .icon { width: 18px; height: 18px; }
+    .message-body { min-width: 0; max-width: 88%; }
+    .message.user .message-body { padding: 11px 15px; border-radius: 12px 12px 3px 12px; background: var(--teal); color: white; }
+    .message.assistant .message-body { padding-top: 3px; }
+    .message-body p { margin: 0 0 10px; }
+    .message-body p:last-child { margin-bottom: 0; }
+    .answer-points { margin: 8px 0 12px; padding-left: 20px; }
+    .answer-points li { margin: 5px 0; }
+    .citation-list { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
+    .citation-chip { min-height: 36px; padding: 6px 10px; border: 1px solid #cddfdd; border-radius: 8px; background: #f5fbfa; color: #17675f; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+    .citation-chip:hover { border-color: var(--teal); }
+    .citation-chip .icon { width: 15px; height: 15px; }
+    .answer-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+    .answer-time { color: var(--muted); font-size: 11px; }
+    .feedback-actions { display: flex; gap: 2px; }
+    .feedback-btn { min-height: 36px; width: 36px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--muted); display: grid; place-items: center; }
+    .feedback-btn:hover, .feedback-btn.active { background: var(--teal-soft); color: var(--teal); }
+    .feedback-btn .icon { width: 17px; height: 17px; }
+    .refusal-box { padding: 14px 16px; border: 1px solid #eadfca; border-radius: 10px; background: #fffaf0; }
+    .refusal-box strong { display: block; margin-bottom: 4px; color: #7c5411; }
+    .typing { display: inline-flex; gap: 5px; padding: 12px 0; }
+    .typing i { width: 7px; height: 7px; border-radius: 50%; background: #83a8a3; animation: blink 1s infinite alternate; }
+    .typing i:nth-child(2) { animation-delay: .2s; }
+    .typing i:nth-child(3) { animation-delay: .4s; }
+    @keyframes blink { to { opacity: .25; } }
+    .composer-wrap { flex: 0 0 auto; padding: 10px 16px 14px; border-top: 1px solid var(--line); background: white; }
+    .suggestions { width: min(100%, 880px); margin: 0 auto 9px; display: flex; gap: 7px; overflow-x: auto; }
+    .suggestion { flex: 0 0 auto; min-height: 36px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; background: white; color: var(--muted); font-size: 12px; }
+    .suggestion:hover { color: var(--teal); border-color: var(--teal); }
+    .composer { width: min(100%, 880px); margin: 0 auto; display: flex; align-items: flex-end; gap: 8px; padding: 7px; border: 1px solid #bdcdcf; border-radius: 12px; background: white; }
+    .composer:focus-within { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(15, 118, 110, .08); }
+    .composer textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 130px; resize: none; padding: 9px 7px; border: 0; outline: 0; color: var(--ink); font-size: 16px; line-height: 1.5; }
+    .send-btn { width: 44px; height: 44px; padding: 0; border-radius: 9px; }
+    .composer-note { width: min(100%, 880px); margin: 5px auto 0; color: var(--muted); font-size: 11px; text-align: center; }
+
+    /* 历史、反馈、弹层 */
+    .history-list { display: grid; gap: 10px; }
+    .history-item { width: 100%; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; background: white; text-align: left; color: var(--ink); display: flex; align-items: center; gap: 13px; }
+    .history-item:hover { border-color: var(--teal); }
+    .history-copy { flex: 1; min-width: 0; }
+    .history-copy strong, .history-copy span { display: block; }
+    .history-copy span { color: var(--muted); font-size: 12px; }
+    .rating-good { color: var(--teal); }
+    .rating-bad { color: var(--danger); }
+    .overlay { position: fixed; inset: 0; z-index: 60; background: rgba(18, 34, 38, .42); display: flex; align-items: center; justify-content: center; padding: 18px; }
+    .modal { width: min(100%, 520px); max-height: 90vh; overflow-y: auto; border-radius: 14px; background: white; box-shadow: var(--shadow); }
+    .modal-head, .drawer-head { padding: 18px 20px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .modal-head h2, .drawer-head h2 { margin: 0; font-size: 18px; }
+    .modal-body { padding: 20px; }
+    .modal-footer { padding: 14px 20px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 8px; }
+    .form-field { margin-bottom: 16px; }
+    .form-field label { display: block; margin-bottom: 6px; font-weight: 600; font-size: 13px; }
+    .form-field input, .form-field textarea { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); font-size: 16px; }
+    .form-field textarea { min-height: 96px; resize: vertical; }
+    .upload-zone { padding: 26px 18px; border: 1px dashed #9fb8b6; border-radius: 10px; background: #f7fbfa; text-align: center; }
+    .upload-zone .icon { width: 34px; height: 34px; color: var(--teal); }
+    .upload-zone p { margin: 8px 0 14px; color: var(--muted); }
+    .selected-file { margin-top: 12px; color: var(--teal); font-weight: 600; }
+    .drawer-overlay { position: fixed; inset: 0; z-index: 70; background: rgba(18, 34, 38, .28); }
+    .citation-drawer { position: absolute; top: 0; right: 0; width: min(100%, 440px); height: 100%; background: white; box-shadow: var(--shadow); overflow-y: auto; }
+    .drawer-body { padding: 22px; }
+    .source-meta { display: grid; gap: 10px; margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+    .source-meta-row { display: flex; justify-content: space-between; gap: 16px; }
+    .source-meta-row span { color: var(--muted); }
+    .source-meta-row strong { text-align: right; }
+    .excerpt-label { margin: 0 0 8px; font-size: 13px; }
+    .excerpt { margin: 0 0 20px; padding: 18px; background: #f4f8f7; border-left: 3px solid var(--teal); color: #31433f; line-height: 1.9; }
+    .relevance { margin-bottom: 20px; }
+    .relevance-track { height: 7px; margin-top: 7px; border-radius: 99px; background: #e6eded; overflow: hidden; }
+    .relevance-track span { display: block; height: 100%; background: var(--teal); }
+    .toast-region { position: fixed; right: 16px; bottom: 16px; z-index: 100; display: grid; gap: 8px; pointer-events: none; }
+    .toast { max-width: min(360px, calc(100vw - 32px)); padding: 12px 16px; border-radius: 9px; background: var(--ink); color: white; box-shadow: var(--shadow); animation: toast-in .18s ease-out; }
+    @keyframes toast-in { from { transform: translateY(8px); opacity: 0; } }
+
+    @media (min-width: 640px) {
+      .course-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .main-content { padding: 28px 24px 40px; }
+      .chat-page { margin: -28px -24px -40px; }
+      .chat-messages { padding: 30px 24px; }
+      .composer-wrap { padding: 12px 24px 16px; }
+      .message-body { max-width: 78%; }
+    }
+    @media (min-width: 900px) {
+      #login-view { grid-template-columns: minmax(0, 1.08fr) minmax(420px, .92fr); }
+      .login-brand { padding: 48px 56px; }
+      .login-panel { padding: 48px; }
+      .app-shell { display: grid; grid-template-columns: 226px minmax(0, 1fr); }
+      .sidebar { min-height: 100vh; padding: 24px 16px 18px; display: flex; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 28px; position: sticky; top: 0; height: 100vh; }
+      .sidebar .brand { margin: 0 8px; }
+      .side-nav { flex: 1; flex-direction: column; width: auto; overflow: visible; }
+      .nav-item { width: 100%; }
+      .sidebar-user { display: flex; align-items: center; gap: 10px; padding: 14px 8px 0; border-top: 1px solid #3e625d; }
+      .user-avatar { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: #d7e9e5; color: var(--teal-dark); font-weight: 700; }
+      .user-copy { flex: 1; min-width: 0; }
+      .user-copy strong, .user-copy span { display: block; }
+      .user-copy strong { font-size: 13px; }
+      .user-copy span { color: #a9c4bf; font-size: 11px; }
+      .logout-btn { color: #bcd2ce; }
+      .topbar { padding: 12px 28px; }
+      .main-content { padding: 30px 30px 42px; }
+      .chat-page { margin: -30px -30px -42px; height: calc(100dvh - 68px); min-height: 600px; }
+      .chat-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); }
+      .sessions-panel { display: block !important; position: static; width: auto; box-shadow: none; }
+      .mobile-session-btn { display: none; }
+    }
+    @media (min-width: 1240px) {
+      .app-shell { grid-template-columns: 244px minmax(0, 1fr); }
+      .chat-layout { grid-template-columns: 246px minmax(0, 1fr); }
+      .main-content { padding-left: 36px; padding-right: 36px; }
+      .chat-page { margin-left: -36px; margin-right: -36px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5v-16Z"/></symbol>
+    <symbol id="i-course" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3M7 9h6M7 13h10"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 2h8l4 4v16H6z"/><path d="M14 2v5h5M9 12h6M9 16h6"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 15a3 3 0 0 1-3 3H9l-5 3v-6a3 3 0 0 1-1-2V7a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3z"/><path d="M8 9h8M8 13h5"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
+    <symbol id="i-feedback" viewBox="0 0 24 24"><path d="M4 4h16v13H8l-4 4z"/><path d="M8 9h8M8 13h5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3M7 8l5-5 5 5M4 14v6h16v-6"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M14 7l5 5-5 5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 14h8l1-14M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-retry" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M18.5 9A7 7 0 0 0 6 6.5L4 9M5.5 15A7 7 0 0 0 18 17.5l2-2.5"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="m3 3 18 9-18 9 3-9zM6 12h15"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-teacher" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 12-5M15 4l6 3-6 3zM19 10v5M15 20h6"/></symbol>
+    <symbol id="i-thumb-up" viewBox="0 0 24 24"><path d="M7 10v11H3V10zM7 19c3 2 7 2 10 1l3-8a2 2 0 0 0-2-2h-5l1-5a3 3 0 0 0-5-2l-2 7"/></symbol>
+    <symbol id="i-thumb-down" viewBox="0 0 24 24"><path d="M7 14V3H3v11zM7 5c3-2 7-2 10-1l3 8a2 2 0 0 1-2 2h-5l1 5a3 3 0 0 1-5 2l-2-7"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H4v16h6M14 8l4 4-4 4M8 12h10"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  </svg>
+
+  <section id="login-view" aria-labelledby="login-title">
+    <div class="login-brand">
+      <div class="brand"><span class="brand-mark"><svg class="icon"><use href="#i-book" xlink:href="#i-book"/></svg></span>知课</div>
+      <div class="login-intro">
+        <h1 id="login-title">让每一次提问，<br>都回到课程本身。</h1>
+        <p>基于课程资料的智能答疑系统。答案有出处，学习有路径，教师更从容。</p>
+      </div>
+      <ol class="demo-flow" aria-label="演示流程">
+        <li><span class="flow-num">1</span>教师创建课程并上传资料</li>
+        <li><span class="flow-num">2</span>系统模拟解析并建立知识库</li>
+        <li><span class="flow-num">3</span>学生提问、追问并查看原文出处</li>
+      </ol>
+    </div>
+    <div class="login-panel">
+      <div class="login-box">
+        <h2>选择体验身份</h2>
+        <p>无需账号密码，直接进入交互演示。</p>
+        <div class="role-options">
+          <button class="role-card selected" type="button" data-action="select-role" data-role="teacher" aria-pressed="true">
+            <span class="role-icon"><svg class="icon"><use href="#i-teacher" xlink:href="#i-teacher"/></svg></span>
+            <span class="role-copy"><strong>教师端</strong><span>管理课程、维护资料、查看学生反馈</span></span>
+            <svg class="icon"><use href="#i-chevron" xlink:href="#i-chevron"/></svg>
+          </button>
+          <button class="role-card" type="button" data-action="select-role" data-role="student" aria-pressed="false">
+            <span class="role-icon"><svg class="icon"><use href="#i-user" xlink:href="#i-user"/></svg></span>
+            <span class="role-copy"><strong>学生端</strong><span>选择课程、智能问答、查看历史会话</span></span>
+            <svg class="icon"><use href="#i-chevron" xlink:href="#i-chevron"/></svg>
+          </button>
+        </div>
+        <button id="login-button" class="btn btn-primary login-enter" type="button" data-action="login">进入教师端<svg class="icon"><use href="#i-arrow" xlink:href="#i-arrow"/></svg></button>
+        <div class="demo-note">界面与数据均为产品演示，不会上传或保存真实文件</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="app-view" class="hidden" aria-label="课程智能答疑系统"></section>
+  <div id="modal-root"></div>
+  <div id="drawer-root"></div>
+  <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
+
+  <script>
+    'use strict';
+
+    const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#i-${name}" xlink:href="#i-${name}"/></svg>`;
+    const escapeHTML = (value) => String(value).replace(/[&<>'"]/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[char]));
+
+    const state = {
+      loginRole: 'teacher',
+      role: 'teacher',
+      view: 'teacher/courses',
+      courseId: 'os',
+      sessionId: 's1',
+      courses: [
+        {id: 'os', name: '操作系统', code: 'CS304', description: '进程、线程、内存管理与文件系统等核心知识。', docs: 6, sessions: 28, updated: '今天 10:24'},
+        {id: 'ds', name: '数据结构', code: 'CS201', description: '线性表、树、图以及常用算法设计与分析。', docs: 4, sessions: 16, updated: '昨天 16:40'}
+      ],
+      documents: [
+        {id: 'd1', courseId: 'os', name: '第二章_进程与线程.pptx', size: '8.4 MB', time: '2026-11-15 10:20', status: 'ready', chunks: 42},
+        {id: 'd2', courseId: 'os', name: '操作系统课程讲义.pdf', size: '12.8 MB', time: '2026-11-14 15:32', status: 'ready', chunks: 128},
+        {id: 'd3', courseId: 'os', name: '第三章_进程同步.docx', size: '2.1 MB', time: '2026-11-14 11:08', status: 'processing', chunks: 0},
+        {id: 'd4', courseId: 'os', name: '第四章_存储管理.pdf', size: '5.6 MB', time: '2026-11-13 09:46', status: 'failed', chunks: 0, error: '部分页面无法提取文字，请检查文件后重试。'},
+        {id: 'd5', courseId: 'ds', name: '树与二叉树.pdf', size: '6.2 MB', time: '2026-11-12 14:20', status: 'ready', chunks: 56}
+      ],
+      sessions: [
+        {id: 's1', courseId: 'os', title: '进程与线程的区别', time: '今天 10:32', messages: [
+          {id: 'm1', role: 'user', text: '进程和线程有什么区别？'},
+          {id: 'm2', role: 'assistant', text: '进程是资源分配的基本单位，线程是处理器调度的基本单位。同一进程中的线程共享进程资源，但各自拥有独立的程序计数器、寄存器和栈。', points: ['进程强调资源拥有与隔离，线程强调执行与调度。','线程之间切换通常比进程切换开销更小。','一个进程可以包含一个或多个线程。'], citations: [{doc: '第二章_进程与线程.pptx', location: '第 18 页', excerpt: '进程是系统进行资源分配和保护的独立单位。线程是进程内的一个执行实体，是 CPU 调度和分派的基本单位。', relevance: 94},{doc: '操作系统课程讲义.pdf', location: '第 46 页', excerpt: '同一进程中的多个线程共享地址空间、打开文件等进程资源，但每个线程拥有独立的栈和寄存器现场。', relevance: 88}], feedback: null}
+        ]},
+        {id: 's2', courseId: 'os', title: '什么是虚拟内存', time: '昨天 18:06', messages: [{id: 'm3', role: 'user', text: '什么是虚拟内存？'},{id: 'm4', role: 'assistant', text: '虚拟内存为进程提供连续、独立的逻辑地址空间，由硬件和操作系统协作完成虚拟地址到物理地址的转换。', citations: [{doc: '操作系统课程讲义.pdf', location: '第 112 页', excerpt: '虚拟存储器使用户程序的逻辑地址空间不再受实际物理内存容量限制。', relevance: 91}], feedback: 'up'}]},
+        {id: 's3', courseId: 'ds', title: '二叉树的遍历方式', time: '11 月 12 日', messages: [{id: 'm5', role: 'user', text: '二叉树有哪些遍历方式？'},{id: 'm6', role: 'assistant', text: '常见遍历方式包括前序遍历、中序遍历、后序遍历和层次遍历。', citations: [{doc: '树与二叉树.pdf', location: '第 28 页', excerpt: '按照访问根结点的次序不同，递归遍历可分为前序、中序和后序三种方式。', relevance: 95}], feedback: null}]}
+      ]
+    };
+
+    const viewMeta = {
+      'teacher/courses': ['课程总览', '管理课程与教学资料'],
+      'teacher/documents': ['资料管理', '维护课程知识库内容'],
+      'teacher/feedback': ['反馈记录', '了解学生的答疑体验'],
+      'student/courses': ['我的课程', '选择课程开始学习'],
+      'student/chat': ['智能问答', '基于课程资料生成可溯源答案'],
+      'student/history': ['历史会话', '回顾每一次学习过程']
+    };
+
+    function currentCourse() {
+      return state.courses.find((course) => course.id === state.courseId) || state.courses[0];
+    }
+
+    function currentSession() {
+      return state.sessions.find((session) => session.id === state.sessionId);
+    }
+
+    function showToast(message) {
+      const region = document.getElementById('toast-region');
+      const toast = document.createElement('div');
+      toast.className = 'toast';
+      toast.textContent = message;
+      region.appendChild(toast);
+      window.setTimeout(() => toast.remove(), 2800);
+    }
+
+    function navigate(view) {
+      state.view = view;
+      if (view === 'student/chat') {
+        const session = currentSession();
+        if (!session || session.courseId !== state.courseId) {
+          const next = state.sessions.find((item) => item.courseId === state.courseId);
+          state.sessionId = next ? next.id : null;
+        }
+      }
+      window.location.hash = view;
+      renderApp();
+    }
+
+    function renderApp() {
+      const login = document.getElementById('login-view');
+      const app = document.getElementById('app-view');
+      login.classList.add('hidden');
+      app.classList.remove('hidden');
+      const isTeacher = state.role === 'teacher';
+      const navItems = isTeacher ? [
+        ['teacher/courses', 'course', '课程总览'],
+        ['teacher/documents', 'doc', '资料管理'],
+        ['teacher/feedback', 'feedback', '反馈记录']
+      ] : [
+        ['student/courses', 'course', '我的课程'],
+        ['student/chat', 'chat', '智能问答'],
+        ['student/history', 'history', '历史会话']
+      ];
+      const [title, subtitle] = viewMeta[state.view] || ['', ''];
+      app.innerHTML = `
+        <div class="app-shell">
+          <aside class="sidebar">
+            <div class="brand"><span class="brand-mark">${icon('book')}</span>知课</div>
+            <nav class="side-nav" aria-label="主导航">
+              ${navItems.map(([view, iconName, label]) => `<button type="button" class="nav-item ${state.view === view ? 'active' : ''}" data-action="navigate" data-view="${view}">${icon(iconName)}${label}</button>`).join('')}
+            </nav>
+            <div class="sidebar-user">
+              <span class="user-avatar">${isTeacher ? '教' : '学'}</span>
+              <span class="user-copy"><strong>${isTeacher ? '林老师' : '陈同学'}</strong><span>演示账号</span></span>
+              <button type="button" class="btn btn-ghost btn-sm icon-btn logout-btn" data-action="logout" aria-label="退出登录">${icon('logout')}</button>
+            </div>
+          </aside>
+          <div class="workspace">
+            <header class="topbar">
+              <div class="breadcrumb"><strong>${title}</strong><span>${subtitle}</span></div>
+              <div class="topbar-actions">
+                <span class="badge badge-neutral">演示数据</span>
+                <div class="role-switch-wrap"><label for="role-switch">体验身份</label><select id="role-switch" class="role-switch"><option value="teacher" ${isTeacher ? 'selected' : ''}>教师端</option><option value="student" ${!isTeacher ? 'selected' : ''}>学生端</option></select></div>
+              </div>
+            </header>
+            <main id="main-content" class="main-content">${renderView()}</main>
+          </div>
+        </div>`;
+    }
+
+    function renderView() {
+      switch (state.view) {
+        case 'teacher/courses': return renderTeacherCourses();
+        case 'teacher/documents': return renderDocuments();
+        case 'teacher/feedback': return renderFeedback();
+        case 'student/courses': return renderStudentCourses();
+        case 'student/chat': return renderChat();
+        case 'student/history': return renderHistory();
+        default: return renderTeacherCourses();
+      }
+    }
+
+    function courseCard(course, teacherMode) {
+      const docCount = state.documents.filter((doc) => doc.courseId === course.id).length;
+      return `<article class="course-card">
+        <div class="course-card-top"><span class="course-symbol">${icon('book')}</span><div><h3>${escapeHTML(course.name)}</h3><span class="small muted">${course.code}</span></div></div>
+        <p>${escapeHTML(course.description)}</p>
+        <div class="course-meta"><span>${icon('doc')}${docCount} 份资料</span><span>${icon('chat')}${course.sessions} 次问答</span><span>${icon('history')}${course.updated}</span></div>
+        <div class="course-actions">
+          ${teacherMode ? `<button class="btn btn-primary btn-sm" type="button" data-action="manage-docs" data-course="${course.id}">管理资料${icon('arrow')}</button><button class="btn btn-secondary btn-sm" type="button" data-action="preview-course" data-course="${course.id}">预览学生端</button>` : `<button class="btn btn-primary" type="button" data-action="enter-course" data-course="${course.id}">进入问答${icon('arrow')}</button>`}
+        </div>
+      </article>`;
+    }
+
+    function renderTeacherCourses() {
+      const readyDocs = state.documents.filter((doc) => doc.status === 'ready').length;
+      return `<div class="page-head"><div><h1>上午好，林老师</h1><p>从这里维护课程内容，也可以预览学生的答疑体验。</p></div><button type="button" class="btn btn-primary" data-action="new-course">${icon('plus')}新建课程</button></div>
+        <section class="summary-band" aria-label="课程数据概览"><div class="summary-item"><strong>${state.courses.length}</strong><span>已创建课程</span></div><div class="summary-item"><strong>${readyDocs}</strong><span>可用课程资料</span></div><div class="summary-item"><strong>${state.courses.reduce((sum, course) => sum + course.sessions, 0)}</strong><span>累计学生问答</span></div></section>
+        <div class="section-title"><h2>全部课程</h2><span class="small muted">共 ${state.courses.length} 门</span></div>
+        <section id="course-list" class="course-grid">${state.courses.map((course) => courseCard(course, true)).join('')}</section>`;
+    }
+
+    function renderStudentCourses() {
+      return `<div class="page-head"><div><h1>我的课程</h1><p>选择一门课程，向课程知识库提问。</p></div></div><section id="course-list" class="course-grid">${state.courses.map((course) => courseCard(course, false)).join('')}</section>`;
+    }
+
+    function statusBadge(status) {
+      if (status === 'ready') return '<span class="badge badge-ready">可用</span>';
+      if (status === 'processing') return '<span class="badge badge-processing">解析中</span>';
+      return '<span class="badge badge-failed">失败</span>';
+    }
+
+    function renderDocuments() {
+      const docs = state.documents.filter((doc) => doc.courseId === state.courseId);
+      return `<div class="page-head"><div><h1>课程资料</h1><p>上传并维护用于答疑的资料，只有“可用”资料参与检索。</p></div><button type="button" class="btn btn-primary" data-action="upload-doc">${icon('upload')}上传资料</button></div>
+        <section class="panel"><div class="panel-toolbar"><label class="small muted" for="doc-course-select">当前课程</label><select id="doc-course-select" class="course-select">${state.courses.map((course) => `<option value="${course.id}" ${course.id === state.courseId ? 'selected' : ''}>${escapeHTML(course.name)}（${course.code}）</option>`).join('')}</select><span class="small muted">共 ${docs.length} 份资料</span></div>
+          <div class="table-scroll"><table id="doc-list"><colgroup><col style="width:36%"><col style="width:16%"><col style="width:14%"><col style="width:12%"><col style="width:22%"></colgroup><thead><tr><th>资料名称</th><th>上传时间</th><th>处理状态</th><th>知识分段</th><th>操作</th></tr></thead><tbody>
+            ${docs.length ? docs.map((doc) => `<tr><td><div class="file-cell">${icon('doc')}<div class="file-name"><strong title="${escapeHTML(doc.name)}">${escapeHTML(doc.name)}</strong><span>${doc.size}</span></div></div></td><td class="small muted">${doc.time}</td><td>${statusBadge(doc.status)}${doc.error ? `<span class="error-text">${doc.error}</span>` : ''}</td><td>${doc.status === 'ready' ? `${doc.chunks} 段` : '—'}</td><td><div class="row-actions">${doc.status === 'failed' ? `<button class="btn btn-secondary btn-sm" type="button" data-action="retry-doc" data-doc="${doc.id}">${icon('retry')}重新解析</button>` : ''}<button class="btn btn-ghost btn-sm icon-btn" type="button" data-action="delete-doc" data-doc="${doc.id}" aria-label="删除 ${escapeHTML(doc.name)}">${icon('trash')}</button></div></td></tr>`).join('') : '<tr><td colspan="5"><div class="empty-state">暂无资料，请点击“上传资料”添加。</div></td></tr>'}
+          </tbody></table></div></section>`;
+    }
+
+    function renderFeedback() {
+      const rows = [
+        {question: '进程和线程有什么区别？', course: '操作系统', rating: 'up', reason: '引用清晰，回答准确', time: '今天 10:35'},
+        {question: '银行家算法如何避免死锁？', course: '操作系统', rating: 'down', reason: '回答没有覆盖安全状态判断', time: '昨天 17:42'},
+        {question: '二叉树有哪些遍历方式？', course: '数据结构', rating: 'up', reason: '内容容易理解', time: '11 月 12 日'}
+      ];
+      return `<div class="page-head"><div><h1>学生反馈</h1><p>通过学生评价发现资料与回答中的不足。</p></div></div><section class="panel"><div class="table-scroll"><table><colgroup><col style="width:32%"><col style="width:15%"><col style="width:12%"><col style="width:27%"><col style="width:14%"></colgroup><thead><tr><th>问题</th><th>课程</th><th>评价</th><th>反馈说明</th><th>时间</th></tr></thead><tbody>${rows.map((row) => `<tr><td>${row.question}</td><td>${row.course}</td><td class="${row.rating === 'up' ? 'rating-good' : 'rating-bad'}">${row.rating === 'up' ? '有用' : '需改进'}</td><td>${row.reason}</td><td class="small muted">${row.time}</td></tr>`).join('')}</tbody></table></div></section>`;
+    }
+
+    function answerHTML(message) {
+      if (message.refusal) return `<div class="refusal-box"><strong>未在当前课程资料中找到足够依据</strong><span>${escapeHTML(message.text)}</span></div>`;
+      return `<p>${escapeHTML(message.text)}</p>${message.points ? `<ul class="answer-points">${message.points.map((point) => `<li>${escapeHTML(point)}</li>`).join('')}</ul>` : ''}${message.citations ? `<div class="citation-list">${message.citations.map((citation, index) => `<button type="button" class="citation-chip" data-action="open-citation" data-message="${message.id}" data-citation="${index}">${icon('doc')}[${index + 1}] ${escapeHTML(citation.doc)} · ${escapeHTML(citation.location)}</button>`).join('')}</div>` : ''}`;
+    }
+
+    function renderMessages(session) {
+      if (!session || !session.messages.length) return `<div class="empty-state">${icon('chat')}<h3>开始一段课程问答</h3><p>可以从下方推荐问题开始，也可以直接输入你的疑问。</p></div>`;
+      return session.messages.map((message) => {
+        if (message.role === 'user') return `<div class="message user"><div class="message-body">${escapeHTML(message.text)}</div></div>`;
+        return `<div class="message assistant"><span class="avatar">${icon('book')}</span><div class="message-body">${answerHTML(message)}<div class="answer-footer"><span class="answer-time">依据当前课程资料生成</span><div class="feedback-actions"><button type="button" class="feedback-btn ${message.feedback === 'up' ? 'active' : ''}" data-action="feedback" data-message="${message.id}" data-rating="up" aria-label="回答有用" aria-pressed="${message.feedback === 'up'}">${icon('thumb-up')}</button><button type="button" class="feedback-btn ${message.feedback === 'down' ? 'active' : ''}" data-action="feedback" data-message="${message.id}" data-rating="down" aria-label="回答需改进" aria-pressed="${message.feedback === 'down'}">${icon('thumb-down')}</button></div></div></div></div>`;
+      }).join('');
+    }
+
+    function renderChat() {
+      const course = currentCourse();
+      const sessions = state.sessions.filter((session) => session.courseId === course.id);
+      const session = currentSession();
+      const suggestions = course.id === 'ds' ? ['什么是二叉树？', '二叉树有哪些遍历方式？', '今天天气怎么样？'] : ['什么是进程？', '进程和线程有什么区别？', '今天天气怎么样？'];
+      return `<div class="chat-page"><div class="chat-layout">
+        <aside id="sessions-panel" class="sessions-panel"><button type="button" class="btn btn-secondary new-chat-btn" data-action="new-chat">${icon('plus')}新建会话</button><div class="session-list">${sessions.map((item) => `<button type="button" class="session-item ${item.id === state.sessionId ? 'active' : ''}" data-action="open-session" data-session="${item.id}"><strong>${escapeHTML(item.title)}</strong><span>${item.time}</span></button>`).join('')}</div></aside>
+        <section class="conversation-panel"><header class="chat-head"><div style="display:flex;align-items:center;gap:8px;min-width:0"><button type="button" class="btn btn-ghost btn-sm icon-btn mobile-session-btn" data-action="toggle-sessions" aria-label="打开会话列表">${icon('menu')}</button><div class="chat-course"><strong>${escapeHTML(course.name)} · 智能答疑</strong><span><i class="online-dot"></i>仅检索本课程的 ${state.documents.filter((doc) => doc.courseId === course.id && doc.status === 'ready').length} 份可用资料</span></div></div><button type="button" class="btn btn-ghost btn-sm" data-action="back-courses">切换课程</button></header>
+          <div id="chat-messages" class="chat-messages" aria-live="polite">${renderMessages(session)}</div>
+          <div class="composer-wrap"><div class="suggestions">${suggestions.map((question, index) => `<button type="button" class="suggestion" data-action="suggest" data-question="${question}">${index === 2 ? '测试无依据问题' : question}</button>`).join('')}</div><form id="question-form" class="composer"><label class="sr-only" for="question-input">输入课程问题</label><textarea id="question-input" rows="1" placeholder="请输入与 ${escapeHTML(course.name)} 相关的问题…"></textarea><button id="send-question" class="btn btn-primary send-btn" type="submit" aria-label="发送问题">${icon('send')}</button></form><div class="composer-note">演示回答由预设数据生成 · Enter 发送，Shift + Enter 换行</div></div>
+        </section></div></div>`;
+    }
+
+    function renderHistory() {
+      return `<div class="page-head"><div><h1>历史会话</h1><p>按课程回顾之前的提问与回答。</p></div></div><section class="history-list">${state.sessions.map((session) => { const course = state.courses.find((item) => item.id === session.courseId); return `<button type="button" class="history-item" data-action="open-history" data-session="${session.id}" data-course="${session.courseId}"><span class="course-symbol">${icon('history')}</span><span class="history-copy"><strong>${escapeHTML(session.title)}</strong><span>${escapeHTML(course.name)} · ${session.time} · ${session.messages.length} 条消息</span></span>${icon('chevron')}</button>`; }).join('')}</section>`;
+    }
+
+    function openModal(content) {
+      document.getElementById('modal-root').innerHTML = `<div class="overlay" data-action="close-modal-backdrop"><section class="modal" role="dialog" aria-modal="true">${content}</section></div>`;
+      window.setTimeout(() => document.querySelector('.modal input, .modal button')?.focus(), 0);
+    }
+
+    function closeModal() { document.getElementById('modal-root').innerHTML = ''; }
+
+    function openNewCourse() {
+      openModal(`<form id="new-course-form"><div class="modal-head"><h2>新建课程</h2><button type="button" class="btn btn-ghost icon-btn" data-action="close-modal" aria-label="关闭">${icon('close')}</button></div><div class="modal-body"><div class="form-field"><label for="new-course-name">课程名称</label><input id="new-course-name" name="name" required maxlength="30" placeholder="例如：计算机网络"></div><div class="form-field"><label for="new-course-desc">课程简介</label><textarea id="new-course-desc" name="description" maxlength="120" placeholder="简要说明课程的主要内容"></textarea></div></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-action="close-modal">取消</button><button type="submit" class="btn btn-primary">创建课程</button></div></form>`);
+    }
+
+    function openUpload() {
+      openModal(`<form id="upload-form"><div class="modal-head"><h2>上传课程资料</h2><button type="button" class="btn btn-ghost icon-btn" data-action="close-modal" aria-label="关闭">${icon('close')}</button></div><div class="modal-body"><div class="upload-zone">${icon('upload')}<p>支持 PDF、DOCX、PPTX，文件仅在本地模拟</p><label class="btn btn-secondary" for="file-input">选择文件</label><input class="sr-only" id="file-input" name="file" type="file" accept=".pdf,.docx,.pptx"><div id="selected-file" class="selected-file">尚未选择文件</div></div><button type="button" class="btn btn-ghost btn-sm" data-action="sample-file" style="margin-top:12px">没有文件？使用示例课件</button></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-action="close-modal">取消</button><button id="upload-submit" type="submit" class="btn btn-primary" disabled>开始上传</button></div></form>`);
+    }
+
+    function simulateDocumentReady(docId) {
+      window.setTimeout(() => {
+        const doc = state.documents.find((item) => item.id === docId);
+        if (!doc) return;
+        doc.status = 'ready';
+        doc.chunks = 36;
+        doc.error = null;
+        if (state.view === 'teacher/documents') renderApp();
+        showToast('资料解析完成，已可用于课程问答');
+      }, 1800);
+    }
+
+    function ensureSession() {
+      let session = currentSession();
+      if (session && session.courseId === state.courseId) return session;
+      session = {id: `s${Date.now()}`, courseId: state.courseId, title: '新的课程问答', time: '刚刚', messages: []};
+      state.sessions.unshift(session);
+      state.sessionId = session.id;
+      return session;
+    }
+
+    function mockAnswer(question, courseId) {
+      const hasReadyDocuments = state.documents.some((doc) => doc.courseId === courseId && doc.status === 'ready');
+      if (!hasReadyDocuments) return {text: '当前课程还没有可用资料。请先由教师上传并解析课程资料，再开始提问。', refusal: true};
+      if (/天气|新闻|股票|电影|吃饭/.test(question)) return {text: '你可以补充课程资料，或换一个与本课程知识点相关的问题。', refusal: true};
+      if (courseId === 'ds') return {text: '二叉树是每个结点最多有两个子结点的树形结构。常见遍历方式包括前序遍历、中序遍历、后序遍历和层次遍历。', points: ['前序遍历：根结点 → 左子树 → 右子树。','中序遍历：左子树 → 根结点 → 右子树。','后序遍历：左子树 → 右子树 → 根结点。'], citations: [{doc: '树与二叉树.pdf', location: '第 28 页', excerpt: '按照访问根结点的次序不同，递归遍历可分为前序、中序和后序三种方式。', relevance: 95}]};
+      if (/线程|区别/.test(question)) return {text: '进程是资源分配的基本单位，线程是处理器调度的基本单位。线程依附于进程存在，同一进程内的线程共享大部分资源。', points: ['进程之间资源相对独立，线程共享所属进程的地址空间。','线程切换通常具有更小的系统开销。','在多线程进程中，每个线程仍有独立的执行现场。'], citations: [{doc: '第二章_进程与线程.pptx', location: '第 18 页', excerpt: '进程是系统进行资源分配和保护的独立单位。线程是进程内的一个执行实体，是 CPU 调度和分派的基本单位。', relevance: 94},{doc: '操作系统课程讲义.pdf', location: '第 46 页', excerpt: '同一进程中的多个线程共享地址空间、打开文件等进程资源，但每个线程拥有独立的栈和寄存器现场。', relevance: 88}]};
+      return {text: '进程是程序在一个数据集合上的一次运行过程，是操作系统进行资源分配和保护的基本单位。它具有动态性、并发性、独立性和异步性。', points: ['动态性：进程有创建、运行、阻塞和终止等状态变化。','并发性：多个进程可以在同一时间间隔内推进。','独立性：进程拥有相对独立的资源与地址空间。'], citations: [{doc: '第二章_进程与线程.pptx', location: '第 6 页', excerpt: '进程是程序的一次执行过程，是一个具有独立功能的程序关于某个数据集合的一次运行活动。', relevance: 96},{doc: '操作系统课程讲义.pdf', location: '第 35 页', excerpt: '进程具有动态性、并发性、独立性和异步性等特征。', relevance: 90}]};
+    }
+
+    function sendQuestion(question) {
+      const clean = question.trim();
+      if (!clean) { showToast('请先输入一个问题'); return; }
+      const session = ensureSession();
+      if (!session.messages.length) session.title = clean.length > 18 ? `${clean.slice(0, 18)}…` : clean;
+      session.messages.push({id: `m${Date.now()}`, role: 'user', text: clean});
+      renderApp();
+      const messages = document.getElementById('chat-messages');
+      messages.insertAdjacentHTML('beforeend', `<div id="typing-message" class="message assistant"><span class="avatar">${icon('book')}</span><div class="message-body"><span class="small muted">正在检索课程资料并组织答案</span><div class="typing" aria-label="回答生成中"><i></i><i></i><i></i></div></div></div>`);
+      messages.scrollTop = messages.scrollHeight;
+      window.setTimeout(() => {
+        const answer = mockAnswer(clean, session.courseId);
+        session.messages.push({id: `m${Date.now() + 1}`, role: 'assistant', ...answer, feedback: null});
+        if (state.view === 'student/chat' && state.sessionId === session.id) {
+          renderApp();
+          const updated = document.getElementById('chat-messages');
+          updated.scrollTop = updated.scrollHeight;
+        }
+      }, 850);
+    }
+
+    function openCitation(messageId, index) {
+      let citation;
+      for (const session of state.sessions) {
+        const message = session.messages.find((item) => item.id === messageId);
+        if (message && message.citations) citation = message.citations[index];
+      }
+      if (!citation) return;
+      document.getElementById('drawer-root').innerHTML = `<div class="drawer-overlay" data-action="close-drawer-backdrop"><aside id="citation-drawer" class="citation-drawer" role="dialog" aria-modal="true" aria-labelledby="citation-title"><div class="drawer-head"><h2 id="citation-title">引用原文</h2><button type="button" class="btn btn-ghost icon-btn" data-action="close-drawer" aria-label="关闭引用">${icon('close')}</button></div><div class="drawer-body"><div class="source-meta"><div class="source-meta-row"><span>资料名称</span><strong>${escapeHTML(citation.doc)}</strong></div><div class="source-meta-row"><span>来源位置</span><strong>${escapeHTML(citation.location)}</strong></div><div class="source-meta-row"><span>所属课程</span><strong>${escapeHTML(currentCourse().name)}</strong></div></div><h3 class="excerpt-label">检索到的原文片段</h3><blockquote class="excerpt">${escapeHTML(citation.excerpt)}</blockquote><div class="relevance"><div class="source-meta-row"><span>检索相关度</span><strong>${citation.relevance}%</strong></div><div class="relevance-track"><span style="width:${citation.relevance}%"></span></div></div><button type="button" class="btn btn-secondary" data-action="preview-original" style="width:100%">${icon('doc')}查看完整资料</button><p class="small muted">实际系统中可在此打开原始文件并定位到对应页面。</p></div></aside></div>`;
+      document.querySelector('[data-action="close-drawer"]')?.focus();
+    }
+
+    document.addEventListener('click', (event) => {
+      const target = event.target.closest('[data-action]');
+      if (!target) return;
+      const action = target.dataset.action;
+      if (action === 'select-role') {
+        state.loginRole = target.dataset.role;
+        document.querySelectorAll('[data-action="select-role"]').forEach((card) => { const selected = card.dataset.role === state.loginRole; card.classList.toggle('selected', selected); card.setAttribute('aria-pressed', selected); });
+        document.getElementById('login-button').innerHTML = `进入${state.loginRole === 'teacher' ? '教师' : '学生'}端${icon('arrow')}`;
+      } else if (action === 'login') {
+        state.role = state.loginRole;
+        navigate(state.role === 'teacher' ? 'teacher/courses' : 'student/courses');
+      } else if (action === 'logout') {
+        document.getElementById('app-view').classList.add('hidden');
+        document.getElementById('login-view').classList.remove('hidden');
+        window.location.hash = 'login';
+      } else if (action === 'navigate') {
+        navigate(target.dataset.view);
+      } else if (action === 'new-course') {
+        openNewCourse();
+      } else if (action === 'manage-docs') {
+        state.courseId = target.dataset.course;
+        navigate('teacher/documents');
+      } else if (action === 'preview-course') {
+        state.courseId = target.dataset.course;
+        state.role = 'student';
+        navigate('student/chat');
+      } else if (action === 'enter-course') {
+        state.courseId = target.dataset.course;
+        navigate('student/chat');
+      } else if (action === 'upload-doc') {
+        openUpload();
+      } else if (action === 'close-modal') {
+        closeModal();
+      } else if (action === 'close-modal-backdrop' && event.target === target) {
+        closeModal();
+      } else if (action === 'sample-file') {
+        document.getElementById('selected-file').textContent = '第五章_虚拟存储器.pdf（示例）';
+        document.getElementById('file-input').value = '';
+        document.getElementById('upload-submit').disabled = false;
+      } else if (action === 'retry-doc') {
+        const doc = state.documents.find((item) => item.id === target.dataset.doc);
+        doc.status = 'processing'; doc.error = null;
+        renderApp(); simulateDocumentReady(doc.id); showToast('已重新开始解析');
+      } else if (action === 'delete-doc') {
+        const doc = state.documents.find((item) => item.id === target.dataset.doc);
+        if (window.confirm(`确定删除“${doc.name}”吗？演示中只会移除这条模拟数据。`)) {
+          state.documents = state.documents.filter((item) => item.id !== doc.id);
+          renderApp(); showToast('资料已删除，后续检索将不再使用该资料');
+        }
+      } else if (action === 'new-chat') {
+        state.sessionId = null;
+        renderApp();
+      } else if (action === 'open-session') {
+        state.sessionId = target.dataset.session;
+        renderApp();
+      } else if (action === 'open-history') {
+        state.sessionId = target.dataset.session;
+        state.courseId = target.dataset.course;
+        navigate('student/chat');
+      } else if (action === 'toggle-sessions') {
+        document.getElementById('sessions-panel')?.classList.toggle('mobile-open');
+      } else if (action === 'back-courses') {
+        navigate('student/courses');
+      } else if (action === 'suggest') {
+        sendQuestion(target.dataset.question);
+      } else if (action === 'open-citation') {
+        openCitation(target.dataset.message, Number(target.dataset.citation));
+      } else if (action === 'close-drawer') {
+        document.getElementById('drawer-root').innerHTML = '';
+      } else if (action === 'close-drawer-backdrop' && event.target === target) {
+        document.getElementById('drawer-root').innerHTML = '';
+      } else if (action === 'preview-original') {
+        showToast('演示版暂不提供原始文件预览');
+      } else if (action === 'feedback') {
+        const session = currentSession();
+        const message = session?.messages.find((item) => item.id === target.dataset.message);
+        if (message) {
+          message.feedback = target.dataset.rating;
+          renderApp();
+          showToast(message.feedback === 'up' ? '已记录：这个回答对你有帮助' : '已记录反馈，教师端可查看改进建议');
+        }
+      }
+    });
+
+    document.addEventListener('change', (event) => {
+      if (event.target.id === 'role-switch') {
+        state.role = event.target.value;
+        navigate(state.role === 'teacher' ? 'teacher/courses' : 'student/courses');
+      } else if (event.target.id === 'doc-course-select') {
+        state.courseId = event.target.value;
+        renderApp();
+      } else if (event.target.id === 'file-input') {
+        const file = event.target.files[0];
+        document.getElementById('selected-file').textContent = file ? `${file.name}（仅模拟上传）` : '尚未选择文件';
+        document.getElementById('upload-submit').disabled = !file;
+      }
+    });
+
+    document.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (event.target.id === 'new-course-form') {
+        const data = new FormData(event.target);
+        const name = data.get('name').trim();
+        if (!name) return;
+        const id = `c${Date.now()}`;
+        state.courses.push({id, name, code: `CS${String(state.courses.length + 1).padStart(3, '0')}`, description: data.get('description').trim() || '暂未填写课程简介。', docs: 0, sessions: 0, updated: '刚刚'});
+        closeModal();
+        renderApp();
+        showToast(`课程“${name}”已创建，可继续上传资料`);
+      } else if (event.target.id === 'upload-form') {
+        const input = document.getElementById('file-input');
+        const name = input.files[0]?.name || document.getElementById('selected-file').textContent.replace('（示例）', '');
+        const id = `d${Date.now()}`;
+        state.documents.unshift({id, courseId: state.courseId, name, size: input.files[0] ? `${(input.files[0].size / 1024 / 1024).toFixed(1)} MB` : '4.8 MB', time: '刚刚', status: 'processing', chunks: 0});
+        closeModal(); renderApp(); simulateDocumentReady(id); showToast('资料已添加，正在模拟解析');
+      } else if (event.target.id === 'question-form') {
+        sendQuestion(document.getElementById('question-input').value);
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.target.id === 'question-input' && event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        sendQuestion(event.target.value);
+      } else if (event.key === 'Escape') {
+        closeModal();
+        document.getElementById('drawer-root').innerHTML = '';
+      }
+    });
+
+    if (window.location.hash === '#login') window.location.hash = '';
+  </script>
+</body>
+</html>
