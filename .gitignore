@@ -1,0 +1,34 @@
+AGENTS.md
+
+# Environment files
+.env
+**/.env
+!.env.example
+!**/.env.example
+
+# Java / Maven
+backend/target/
+
+# Node / Vue
+node_modules/
+frontend/dist/
+frontend/coverage/
+*.tsbuildinfo
+
+# Python
+rag-service/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Runtime data
+storage/uploads/
+*.log
+
+# IDE and OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

@@ -35,10 +35,10 @@
 | 前端框架 | Vue 3、TypeScript、Vite | 构建组件化页面，并利用类型约束降低接口联调错误 |
 | 前端状态与路由 | Pinia、Vue Router | 管理登录状态、课程上下文和页面路由 |
 | UI 与请求 | Element Plus、Axios | 快速实现表单、上传、状态展示、会话列表等 MVP 页面 |
-| 业务后端 | Java 17、Spring Boot 3.x、Maven | 实现认证、课程、资料、会话、反馈等业务能力 |
+| 业务后端 | Java 21、Spring Boot 3.x、Maven | 实现认证、课程、资料、会话、反馈等业务能力；复用本机 JDK 21 LTS |
 | 安全认证 | Spring Security、JWT、BCrypt | 实现登录认证、角色权限和密码安全存储 |
 | 业务持久化 | Spring Data JPA、Flyway | 实现业务 CRUD，并通过版本化脚本管理数据库结构 |
-| RAG 服务 | Python 3.11、FastAPI | 提供文档建库、检索问答等内部 HTTP 接口 |
+| RAG 服务 | Python 3.12、FastAPI | 提供文档建库、检索问答等内部 HTTP 接口；使用项目虚拟环境隔离依赖 |
 | RAG 编排 | LangChain | 组织文本分段、Embedding、检索及模型调用流程；核心规则仍由项目代码显式控制 |
 | 文档解析 | PyMuPDF、python-docx、python-pptx | 分别提取 PDF、DOCX、PPTX 文本及可用的位置元数据 |
 | 数据库 | PostgreSQL 16+ | 保存用户、课程、资料、会话和反馈等业务数据 |
@@ -284,11 +284,23 @@ course-rag-qa/
 
 ### 12.1 开发环境
 
-- JDK 17、Maven、Node.js 与 pnpm、Python 3.11。
-- PostgreSQL 启用 pgvector 扩展。
-- 三个应用分别启动，前端通过开发代理访问 Spring Boot。
+本机已验证并采用以下工具版本，无需为了匹配文档而降级或重复安装：
+
+| 工具 | 本机版本 |
+| --- | --- |
+| JDK | 21.0.4 LTS |
+| Maven | 3.9.14 |
+| Node.js | 24.20.0 |
+| pnpm | 11.5.0 |
+| Python | 3.12.2 |
+| Docker / Docker Compose | 29.7.2 / 5.5.1 |
+| PostgreSQL / pgvector | PostgreSQL 16 容器镜像，初始化时启用 `vector` 扩展 |
+
+- 三个应用分别启动，前端通过 Vite 开发代理访问 Spring Boot。
+- Python 依赖安装在 `rag-service/.venv`，前端依赖安装在 `frontend/node_modules`，避免污染全局环境。
+- PostgreSQL 通过根目录 `compose.yaml` 启动，业务与向量数据分别使用 `business`、`rag` schema。
 - Spring Boot 与 RAG 服务通过共享目录或受控内部文件接口访问待解析资料。
-- 使用 Docker Compose 启动 PostgreSQL 等基础组件可减少环境差异，但不强制将应用全部容器化。
+- 具体初始化、启动和验证命令见根目录 `README.md` 与 `scripts/dev-up.ps1`。
 
 ### 12.2 毕设演示部署
 

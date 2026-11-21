@@ -1,0 +1,81 @@
+:root {
+  font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #29261f;
+  background: #f5f2ea;
+  font-synthesis: none;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+a {
+  color: #75664b;
+  overflow-wrap: anywhere;
+}
+
+.workspace {
+  width: min(1040px, calc(100% - 40px));
+  margin: 0 auto;
+  padding: 96px 0;
+}
+
+.hero {
+  max-width: 720px;
+  margin-bottom: 48px;
+}
+
+.eyebrow {
+  color: #8c7047;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+}
+
+h1 {
+  margin: 12px 0 20px;
+  font-family: Georgia, "Songti SC", serif;
+  font-size: clamp(38px, 7vw, 64px);
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+.description {
+  color: #6e685e;
+  font-size: 18px;
+  line-height: 1.8;
+}
+
+.service-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.service-card {
+  position: relative;
+  padding: 24px;
+  border: 1px solid #ded6c6;
+  border-radius: 16px;
+  background: #fffdf8;
+}
+
+.service-card h2 {
+  margin: 0 0 16px;
+  font-size: 18px;
+}
+
+.status-dot {
+  display: block;
+  width: 10px;
+  height: 10px;
+  margin-bottom: 20px;
+  border-radius: 50%;
+  background: #66866a;
+}
