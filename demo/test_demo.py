@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 
-DEMO_PATH = Path(__file__).with_name('课程智能答疑Demo.html')
+DEMO_PATH = Path(__file__).with_name('课程智能答疑 Demo（暖石书卷版）.html')
 HTML = DEMO_PATH.read_text(encoding='utf-8')
 
 
@@ -70,6 +70,11 @@ class DemoDocumentTest(unittest.TestCase):
         self.assertIn('.composer-wrap { flex: 0 0 auto;', HTML)
         self.assertNotIn('.composer-wrap { position: sticky', HTML)
         self.assertIn("navigate(state.role === 'teacher' ? 'teacher/courses' : 'student/courses')", HTML)
+
+    def test_course_codes_are_removed_from_data_and_ui(self):
+        self.assertNotRegex(HTML, r'\bCS\d{3}\b')
+        self.assertNotIn('course.code', HTML)
+        self.assertNotIn('code:', HTML)
 
     def test_inline_javascript_syntax(self):
         scripts = re.findall(r'<script>(.*?)</script>', HTML, flags=re.DOTALL)
