@@ -1,13 +1,145 @@
-import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import type { Pinia } from 'pinia'
+import { createMemoryHistory } from 'vue-router'
+import type { Router } from 'vue-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.vue'
+import api, { TOKEN_STORAGE_KEY } from '../lib/api'
+import { createAppRouter, setupRouterGuard } from '../router'
+import type { AuthResponse } from '../types/auth'
 
-describe('App', () => {
-  it('shows the product title and development service addresses', () => {
-    const wrapper = mount(App)
+vi.mock('../lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/api')>()
+  return {
+    ...actual,
+    default: { post: vi.fn(), get: vi.fn() },
+  }
+})
 
-    expect(wrapper.find('h1').text()).toBe('课程知识点智能答疑')
-    expect(wrapper.text()).toContain('基础开发环境已就绪')
-    expect(wrapper.findAll('.service-card')).toHaveLength(3)
+const postMock = vi.mocked(api.post)
+const getMock = vi.mocked(api.get)
+
+const teacherResponse: AuthResponse = {
+  token: 'teacher-token',
+  tokenType: 'Bearer',
+  expiresIn: 7200,
+  user: { id: 'teacher-id', username: 'teacher', displayName: '林老师', role: 'TEACHER' },
+}
+
+const studentResponse: AuthResponse = {
+  token: 'student-token',
+  tokenType: 'Bearer',
+  expiresIn: 7200,
+  user: { id: 'student-id', username: 'student', displayName: '陈同学', role: 'STUDENT' },
+}
+
+describe('M1 authentication flow', () => {
+  let pinia: Pinia
+  let router: Router
+
+  beforeEach(() => {
+    localStorage.clear()
+    vi.clearAllMocks()
+    pinia = createPinia()
+    setActivePinia(pinia)
+    router = createAppRouter(createMemoryHistory())
+    setupRouterGuard(router)
+  })
+
+  async function renderAt(path: string) {
+    await router.push(path)
+    await router.isReady()
+    const wrapper = mount(App, { global: { plugins: [pinia, router] } })
+    await flushPromises()
+    return wrapper
+  }
+
+  async function login(response: AuthResponse) {
+    postMock.mockResolvedValue({ data: response })
+    const wrapper = await renderAt('/login')
+    await wrapper.get('#username').setValue(response.user.username)
+    await wrapper.get('#password').setValue('secret-password')
+    await wrapper.get('[data-test="login-form"]').trigger('submit')
+    await flushPromises()
+    return wrapper
+  }
+
+  it('redirects an anonymous user from a protected page to login', async () => {
+    const wrapper = await renderAt('/teacher/courses')
+
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.redirect).toBe('/teacher/courses')
+    expect(wrapper.text()).toContain('登录知课')
+    expect(getMock).not.toHaveBeenCalled()
+  })
+
+  it('logs in a teacher and only shows teacher navigation', async () => {
+    const wrapper = await login(teacherResponse)
+
+    expect(postMock).toHaveBeenCalledWith('/auth/login', { username: 'teacher', password: 'secret-password' })
+    expect(router.currentRoute.value.name).toBe('teacher-courses')
+    expect(wrapper.text()).toContain('教师工作区')
+    expect(wrapper.text()).toContain('林老师')
+    expect(wrapper.text()).toContain('资料管理')
+    expect(wrapper.text()).not.toContain('学生学习区')
+    expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBe('teacher-token')
+  })
+
+  it('keeps a student out of teacher routes and shows student navigation', async () => {
+    const wrapper = await login(studentResponse)
+    await router.push('/teacher/courses')
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('student-courses')
+    expect(wrapper.text()).toContain('学生学习区')
+    expect(wrapper.text()).toContain('智能问答')
+    expect(wrapper.text()).not.toContain('教师工作区')
+    expect(wrapper.text()).not.toContain('资料管理')
+  })
+
+  it('restores the current user through auth/me after a refresh', async () => {
+    localStorage.setItem(TOKEN_STORAGE_KEY, 'saved-token')
+    getMock.mockResolvedValue({ data: studentResponse.user })
+
+    const wrapper = await renderAt('/student/courses')
+
+    expect(getMock).toHaveBeenCalledWith('/auth/me')
+    expect(router.currentRoute.value.name).toBe('student-courses')
+    expect(wrapper.text()).toContain('陈同学')
+  })
+
+  it('clears an invalid saved token and returns to login', async () => {
+    localStorage.setItem(TOKEN_STORAGE_KEY, 'expired-token')
+    getMock.mockRejectedValue(new Error('expired'))
+
+    await renderAt('/teacher/courses')
+
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull()
+  })
+
+  it('logs out and removes the saved token', async () => {
+    const wrapper = await login(teacherResponse)
+
+    await wrapper.get('button[aria-label="退出登录"]').trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull()
+  })
+
+  it('shows a readable error when login fails', async () => {
+    postMock.mockRejectedValue(new Error('network unavailable'))
+    const wrapper = await renderAt('/login')
+    await wrapper.get('#username').setValue('teacher')
+    await wrapper.get('#password').setValue('wrong-password')
+
+    await wrapper.get('[data-test="login-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('登录失败')
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull()
   })
 })

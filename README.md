@@ -87,12 +87,19 @@ pnpm build
 
 分别打开三个终端。
 
-**业务后端：**
+**业务后端（M1 本地认证）：**
 
 ```powershell
 cd backend
-mvn spring-boot:run
+$env:JWT_SECRET = 'local-development-only-change-this-32-byte-secret'
+$env:LOCAL_TEACHER_PASSWORD = 'TeacherDemo123!'
+$env:LOCAL_STUDENT_PASSWORD = 'StudentDemo123!'
+mvn spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
+
+`local` profile 仅在账号不存在时创建本地教师和学生账号，默认用户名分别为 `teacher`、`student`。密码必须来自环境变量；以上仅为本机示例，不可复用于部署环境。可通过 `LOCAL_TEACHER_USERNAME`、`LOCAL_STUDENT_USERNAME` 等变量调整账号和显示名称。
+
+不使用 `local` profile 启动时不会自动创建账号，但仍需配置至少 32 字节的 `JWT_SECRET`。JWT 默认有效期为 2 小时，可用 `JWT_EXPIRATION` 调整。
 
 **RAG 服务：**
 
@@ -119,11 +126,12 @@ pnpm dev
 
 ## 配置文件
 
-- 根目录 `.env.example`：PostgreSQL 和 Spring Boot 本地配置示例。
+- 根目录 `.env.example`：PostgreSQL、Spring Boot、JWT 和本地初始化账号配置示例。
 - `frontend/.env.example`：前端 API 地址示例。
 - `rag-service/.env.example`：RAG 数据库及模型配置示例。
+- `docs/API_CONTRACT.md`：M1 统一错误、分页、认证及后续浏览器/内部接口契约。
 
-需要覆盖默认值时复制为对应的 `.env`。真实模型密钥只能放在本地 `.env`，该文件已被 Git 忽略。
+需要覆盖默认值时设置对应环境变量；Docker Compose 可读取根目录 `.env`，Spring Boot 和前端运行所需变量应在各自终端或进程环境中配置。真实模型密钥只能放在本地 `.env`，该文件已被 Git 忽略。
 
 ## 完整验证
 
@@ -143,4 +151,6 @@ cd ..
 ./scripts/dev-up.ps1
 ```
 
-当前代码仅提供基础工程和健康检查，登录、课程管理、资料建库与问答功能按技术方案后续实现。
+当前 M1 已完成：业务数据库迁移、统一 API 错误契约、教师/学生真实登录、BCrypt 密码校验、JWT 签发与验证、角色导航、路由守卫以及课程/会话归属校验基础均已实现。前端可通过 `/auth/me` 在刷新后恢复身份；M2 课程管理、资料上传与建库功能后续实现。
+
+后端测试包含独立 Docker PostgreSQL 迁移验证，会在随机端口启动临时容器并在结束后自动删除，因此执行 `mvn test` 前需要启动 Docker Desktop。

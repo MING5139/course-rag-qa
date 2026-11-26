@@ -1,0 +1,212 @@
+# M1 API 契约
+
+> 对应技术方案：[TECHNICAL_DESIGN.md](./TECHNICAL_DESIGN.md)
+>
+> 当前已实现：`POST /api/auth/login`、`GET /api/auth/me`、统一认证错误及 JWT 安全链路。其余接口是后续里程碑的联调契约，不应视为已经上线。
+
+## 1. 通用约定
+
+- 浏览器仅访问 Spring Boot，基础路径为 `/api`；FastAPI 仅接受来自业务后端的内部调用。
+- JSON 使用 UTF-8，字段名使用 `camelCase`，时间使用带时区的 ISO 8601 字符串，资源 ID 使用 UUID。
+- 登录后通过 `Authorization: Bearer <token>` 认证；浏览器不保存或发送大模型密钥、RAG 内部凭证。
+- 创建成功返回 `201`，一般读取和更新成功返回 `200`，删除成功返回 `204`。
+- 列表默认按最近更新时间倒序；分页参数从 `page=0` 开始，`size` 默认 20，最大 100。
+
+### 1.1 统一错误结构
+
+```json
+{
+  "timestamp": "2026-11-26T08:30:00Z",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "message": "请求参数未通过校验",
+  "path": "/api/auth/login",
+  "fieldErrors": {
+    "username": "用户名不能为空"
+  }
+}
+```
+
+`fieldErrors` 仅在校验失败时返回。生产环境不在错误响应中返回堆栈、SQL、密码、JWT 或模型密钥。
+
+| HTTP 状态 | 使用边界 | 代表错误码 |
+| --- | --- | --- |
+| 400 | JSON 格式错误、缺少必要请求部件或参数格式无法解析 | `MALFORMED_REQUEST` |
+| 401 | 未登录、凭证错误、Token 无效或过期 | `AUTHENTICATION_REQUIRED`、`INVALID_CREDENTIALS`、`INVALID_TOKEN`、`TOKEN_EXPIRED` |
+| 403 | 身份有效但角色不允许、账号禁用或资源不属于当前用户 | `FORBIDDEN`、`ACCOUNT_DISABLED`、`RESOURCE_ACCESS_DENIED` |
+| 404 | 目标资源不存在；可通过资源枚举场景按权限策略改用 403 | `RESOURCE_NOT_FOUND` |
+| 409 | 唯一约束、当前状态与操作冲突、重复任务 | `RESOURCE_CONFLICT`、`INVALID_STATE_TRANSITION` |
+| 413 | 上传超过配置大小 | `FILE_TOO_LARGE` |
+| 415 | 不支持的资料类型 | `UNSUPPORTED_MEDIA_TYPE` |
+| 422 | 字段校验通过格式但不符合业务规则，或文档无有效文字 | `VALIDATION_ERROR`、`DOCUMENT_CONTENT_INVALID` |
+| 429 | 登录、问答或反馈触发频率限制 | `RATE_LIMITED` |
+| 500 | 未预期服务端错误，客户端可记录时间并联系维护者 | `INTERNAL_ERROR` |
+| 502/504 | RAG、Embedding 或模型上游失败/超时 | `UPSTREAM_SERVICE_ERROR`、`UPSTREAM_TIMEOUT` |
+
+### 1.2 分页结构
+
+```json
+{
+  "items": [],
+  "page": 0,
+  "size": 20,
+  "totalElements": 0,
+  "totalPages": 0
+}
+```
+
+## 2. 认证接口（M1 已实现）
+
+### 2.1 登录
+
+`POST /api/auth/login`，无需 Token。
+
+请求：
+
+```json
+{
+  "username": "teacher",
+  "password": "由本地环境变量提供"
+}
+```
+
+字段约束：用户名 1～50 字符，密码 1～72 字符；均去除首尾空白后校验用户名，密码原样参与 BCrypt 校验。响应 `200`：
+
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiJ9...",
+  "tokenType": "Bearer",
+  "expiresIn": 7200,
+  "user": {
+    "id": "b42ee36f-0a46-4f96-a93e-77b8e209ce81",
+    "username": "teacher",
+    "displayName": "林老师",
+    "role": "TEACHER"
+  }
+}
+```
+
+用户名不存在、密码错误均返回 `401 INVALID_CREDENTIALS`，响应文案相同，避免暴露账号是否存在。禁用账号返回 `403 ACCOUNT_DISABLED`。
+
+### 2.2 当前用户
+
+`GET /api/auth/me`，需要有效 Token。响应 `200` 为用户对象，结构同 `login.user`。每次请求重新读取用户状态和角色，禁用或删除用户后旧 Token 不再可用。
+
+无 Token 返回 `401 AUTHENTICATION_REQUIRED`，无法解析或签名不符返回 `401 INVALID_TOKEN`，过期返回 `401 TOKEN_EXPIRED`。
+
+## 3. 浏览器业务接口（后续里程碑）
+
+### 3.1 课程
+
+| 方法与路径 | 权限 | 成功响应 | 说明 |
+| --- | --- | --- | --- |
+| `GET /courses?page=0&size=20` | 已登录 | 分页课程列表 | 教师查看本人课程，学生查看可访问课程 |
+| `POST /courses` | TEACHER | 201 课程 | 名称 1～100 字符，简介最多 500 字符 |
+| `PUT /courses/{courseId}` | 课程负责教师 | 200 课程 | 跨教师操作返回 403 |
+| `DELETE /courses/{courseId}` | 课程负责教师 | 204 | 存在关联数据时按 M2 确定的约束返回 409 或执行明确级联 |
+
+课程对象：
+
+```json
+{
+  "id": "4b37b9be-c8a5-47af-97eb-c042e8a7d622",
+  "name": "操作系统",
+  "description": "进程、线程、内存管理与文件系统",
+  "teacherId": "b42ee36f-0a46-4f96-a93e-77b8e209ce81",
+  "createdAt": "2026-11-26T08:30:00Z",
+  "updatedAt": "2026-11-26T08:30:00Z"
+}
+```
+
+### 3.2 资料
+
+| 方法与路径 | 权限 | 成功响应 | 说明 |
+| --- | --- | --- | --- |
+| `GET /courses/{courseId}/documents` | 课程负责教师 | 200 资料数组 | 按上传时间倒序 |
+| `POST /courses/{courseId}/documents` | 课程负责教师 | 202 资料 | `multipart/form-data`，文件字段名 `file` |
+| `POST /documents/{documentId}/reparse` | 资料所属课程负责教师 | 202 资料 | 仅 `READY/FAILED` 可触发，状态冲突返回 409 |
+| `DELETE /documents/{documentId}` | 资料所属课程负责教师 | 204 | 先删索引，再删业务记录和文件；失败不谎报成功 |
+
+资料状态严格为 `PENDING`、`PARSING`、`READY`、`FAILED`。响应包含 `id/courseId/originalName/sizeBytes/status/failureReason/retryCount/createdAt/updatedAt`，不向浏览器暴露服务器存储路径。
+
+### 3.3 会话、问答与反馈
+
+| 方法与路径 | 权限 | 成功响应 | 说明 |
+| --- | --- | --- | --- |
+| `GET /conversations?courseId={uuid}` | 已登录 | 200 会话数组 | 学生仅本人会话；教师仅本人课程范围内 |
+| `POST /conversations` | STUDENT | 201 会话 | 请求包含 `courseId` 和可选 `title` |
+| `GET /conversations/{conversationId}/messages` | 会话所有者或授权教师 | 200 消息数组 | 按创建时间升序 |
+| `POST /conversations/{conversationId}/questions` | 会话所属学生 | 200 问答结果 | 请求 `content`，1～4000 字符；首版非流式 |
+| `POST /messages/{messageId}/feedback` | 可见该消息的学生 | 200 反馈 | 请求 `rating/reason/comment`，同一消息再次提交为更新 |
+
+问答结果包含助手消息和引用快照。引用对象字段为 `chunkId/documentId/documentName/location/excerpt`；`location` 使用页码、幻灯片号或标题/段落定位，不由模型生成。依据不足时助手消息 `refusal=true`、`citations=[]`，HTTP 仍为 200。
+
+无用评价的 `reason` 为 `INACCURATE`、`NOT_ANSWERED`、`CITATION_MISMATCH` 或 `OTHER`；`comment` 最多 1000 字符。有用评价不填写原因。
+
+## 4. Spring Boot 与 RAG 内部接口（后续里程碑）
+
+内部接口使用 `X-Internal-Service-Token: <独立凭证>`，不接收或依赖用户 JWT。业务后端设置连接/读取超时，只对可安全重试的幂等操作执行有限重试。
+
+### 4.1 建库
+
+`POST /internal/documents/{documentId}/index`
+
+```json
+{
+  "courseId": "4b37b9be-c8a5-47af-97eb-c042e8a7d622",
+  "documentId": "4563b2f8-3685-4f0c-939d-ffefeaef8aa5",
+  "storagePath": "受控内部路径",
+  "originalName": "第二章_进程与线程.pptx",
+  "contentHash": "64 位 SHA-256",
+  "embeddingModel": "由服务端配置核对的模型标识"
+}
+```
+
+成功返回 `200`，包含 `documentId/status/chunkCount/embeddingModel/vectorDimension`。同一 `documentId + contentHash` 重试保持幂等；无有效文字返回 `422 DOCUMENT_CONTENT_INVALID`。存储路径只通过受控内部通道传递，绝不出现在浏览器响应或日志错误正文中。
+
+### 4.2 删除索引
+
+`DELETE /internal/documents/{documentId}/index`。无论索引是否存在，完成清理后均返回 `204`，保证重试幂等。
+
+### 4.3 课程问答
+
+`POST /internal/qa`
+
+```json
+{
+  "courseId": "4b37b9be-c8a5-47af-97eb-c042e8a7d622",
+  "question": "进程和线程有什么区别？",
+  "history": [
+    {"role": "USER", "content": "之前的问题"},
+    {"role": "ASSISTANT", "content": "之前的答案"}
+  ]
+}
+```
+
+响应：
+
+```json
+{
+  "answer": "进程是资源分配的基本单位……[1]",
+  "refusal": false,
+  "model": "configured-model",
+  "citations": [
+    {
+      "chunkId": "32ab3f9f-c154-4927-bf2a-62ca42ce58cf",
+      "documentId": "4563b2f8-3685-4f0c-939d-ffefeaef8aa5",
+      "documentName": "第二章_进程与线程.pptx",
+      "location": "幻灯片 18",
+      "excerpt": "检索到的真实原文"
+    }
+  ]
+}
+```
+
+RAG 服务必须在 SQL 检索时限定 `courseId`，只返回系统绑定的引用。证据不足时 `refusal=true`、`citations=[]`，不调用模型补写。引用校验失败不得返回未经验证的答案。
+
+## 5. 安全与联调检查
+
+- 登录和 `/auth/me` 的响应不返回密码哈希；日志不得记录登录密码和 Bearer Token。
+- 学生调用教师接口、跨教师课程操作、跨用户会话和反馈访问必须返回 403。
+- JWT 仅用于浏览器到业务后端；内部服务凭证独立配置，二者不可混用。
+- 后续开发若变更字段、状态或错误码，应先更新本契约并同步测试，再进行三端联调。

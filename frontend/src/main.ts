@@ -1,8 +1,23 @@
 import { createPinia } from 'pinia'
 import { createApp } from 'vue'
-import ElementPlus from 'element-plus'
-import 'element-plus/dist/index.css'
-import './style.css'
 import App from './App.vue'
+import { setUnauthorizedHandler } from './lib/api'
+import { createAppRouter, setupRouterGuard } from './router'
+import { useAuthStore } from './stores/auth'
+import './style.css'
 
-createApp(App).use(createPinia()).use(ElementPlus).mount('#app')
+const app = createApp(App)
+const pinia = createPinia()
+app.use(pinia)
+
+const router = createAppRouter()
+setupRouterGuard(router)
+setUnauthorizedHandler(() => {
+  const auth = useAuthStore(pinia)
+  auth.clearSession()
+  if (router.currentRoute.value.name !== 'login') {
+    void router.push({ name: 'login', query: { expired: '1' } })
+  }
+})
+
+app.use(router).mount('#app')

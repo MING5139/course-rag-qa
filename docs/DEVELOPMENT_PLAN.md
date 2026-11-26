@@ -9,6 +9,8 @@
 > 技术依据：[TECHNICAL_DESIGN.md](./TECHNICAL_DESIGN.md)
 >
 > 交互依据：[课程智能答疑 Demo（暖石书卷版）](<../demo/课程智能答疑 Demo（暖石书卷版）.html>)
+>
+> 当前进度：M1 已完成（2026-11-26）
 
 ## 1. 计划目标
 

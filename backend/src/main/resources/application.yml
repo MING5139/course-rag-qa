@@ -21,6 +21,19 @@ spring:
 server:
   port: 8080
 
+app:
+  jwt:
+    issuer: ${JWT_ISSUER:course-rag-qa}
+    secret: ${JWT_SECRET:}
+    expiration: ${JWT_EXPIRATION:PT2H}
+  local-accounts:
+    teacher-username: ${LOCAL_TEACHER_USERNAME:teacher}
+    teacher-display-name: ${LOCAL_TEACHER_DISPLAY_NAME:林老师}
+    teacher-password: ${LOCAL_TEACHER_PASSWORD:}
+    student-username: ${LOCAL_STUDENT_USERNAME:student}
+    student-display-name: ${LOCAL_STUDENT_DISPLAY_NAME:陈同学}
+    student-password: ${LOCAL_STUDENT_PASSWORD:}
+
 rag-service:
   base-url: ${RAG_SERVICE_BASE_URL:http://127.0.0.1:8000}
 
