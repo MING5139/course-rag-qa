@@ -6,6 +6,8 @@ import com.courserag.backend.conversation.Conversation;
 import com.courserag.backend.conversation.ConversationRepository;
 import com.courserag.backend.course.Course;
 import com.courserag.backend.course.CourseRepository;
+import com.courserag.backend.document.Document;
+import com.courserag.backend.document.DocumentRepository;
 import com.courserag.backend.user.Role;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,10 +19,13 @@ public class ResourceAccessService {
 
     private final CourseRepository courseRepository;
     private final ConversationRepository conversationRepository;
+    private final DocumentRepository documentRepository;
 
-    public ResourceAccessService(CourseRepository courseRepository, ConversationRepository conversationRepository) {
+    public ResourceAccessService(CourseRepository courseRepository, ConversationRepository conversationRepository,
+                                 DocumentRepository documentRepository) {
         this.courseRepository = courseRepository;
         this.conversationRepository = conversationRepository;
+        this.documentRepository = documentRepository;
     }
 
     @Transactional(readOnly = true)
@@ -32,6 +37,17 @@ public class ResourceAccessService {
             throw ApiException.forbidden("RESOURCE_ACCESS_DENIED", "不能管理其他教师的课程");
         }
         return course;
+    }
+
+    @Transactional(readOnly = true)
+    public Document requireManagedDocument(UUID documentId, AuthenticatedUser user) {
+        requireRole(user, Role.TEACHER);
+        Document document = documentRepository.findById(documentId)
+                .orElseThrow(() -> ApiException.notFound("DOCUMENT_NOT_FOUND", "资料不存在"));
+        if (!document.getCourse().getTeacher().getId().equals(user.id())) {
+            throw ApiException.forbidden("RESOURCE_ACCESS_DENIED", "不能管理其他教师课程的资料");
+        }
+        return document;
     }
 
     @Transactional(readOnly = true)

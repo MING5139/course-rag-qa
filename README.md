@@ -2,6 +2,8 @@
 
 本仓库采用 Vue 3、Spring Boot 和 Python FastAPI 三个应用，并使用 PostgreSQL 16 + pgvector 保存业务数据与向量索引。
 
+**当前进度：M1、M2 已完成。** 已支持真实登录、教师课程维护、学生课程列表、PDF/DOCX/PPTX 上传、资料状态轮询、失败原因、重新解析与删除。M2 的 FastAPI 建库端是契约假实现，仅验证内部请求与文件可达性；真实文本解析、Embedding 和向量索引将在 M3 实现。
+
 ## 本机已验证工具链
 
 | 工具 | 当前版本 | 说明 |
@@ -87,26 +89,30 @@ pnpm build
 
 分别打开三个终端。
 
-**业务后端（M1 本地认证）：**
+**业务后端（M1 认证 + M2 课程资料）：**
 
 ```powershell
 cd backend
 $env:JWT_SECRET = 'local-development-only-change-this-32-byte-secret'
 $env:LOCAL_TEACHER_PASSWORD = 'TeacherDemo123!'
 $env:LOCAL_STUDENT_PASSWORD = 'StudentDemo123!'
+$env:RAG_INTERNAL_SERVICE_TOKEN = 'local-rag-internal-token-change-me'
 mvn spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
 `local` profile 仅在账号不存在时创建本地教师和学生账号，默认用户名分别为 `teacher`、`student`。密码必须来自环境变量；以上仅为本机示例，不可复用于部署环境。可通过 `LOCAL_TEACHER_USERNAME`、`LOCAL_STUDENT_USERNAME` 等变量调整账号和显示名称。
 
-不使用 `local` profile 启动时不会自动创建账号，但仍需配置至少 32 字节的 `JWT_SECRET`。JWT 默认有效期为 2 小时，可用 `JWT_EXPIRATION` 调整。
+不使用 `local` profile 启动时不会自动创建账号，但仍需配置至少 32 字节的 `JWT_SECRET`。JWT 默认有效期为 2 小时，可用 `JWT_EXPIRATION` 调整。资料默认保存到后端工作目录的 `storage/uploads`，可用 `DOCUMENT_STORAGE_ROOT` 指定其他位置；生产环境建议使用绝对路径并持久化该目录。
 
-**RAG 服务：**
+**RAG 服务（M2 契约假实现）：**
 
 ```powershell
 cd rag-service
+$env:RAG_INTERNAL_SERVICE_TOKEN = 'local-rag-internal-token-change-me'
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
+
+后端和 RAG 服务的内部凭证必须一致，且不得复用浏览器 JWT。默认内部凭证只适用于本机开发；共享或部署环境必须覆盖。
 
 **前端：**
 
@@ -129,7 +135,7 @@ pnpm dev
 - 根目录 `.env.example`：PostgreSQL、Spring Boot、JWT 和本地初始化账号配置示例。
 - `frontend/.env.example`：前端 API 地址示例。
 - `rag-service/.env.example`：RAG 数据库及模型配置示例。
-- `docs/API_CONTRACT.md`：M1 统一错误、分页、认证及后续浏览器/内部接口契约。
+- `docs/API_CONTRACT.md`：M1–M2 已实现的认证、课程、资料和内部 RAG 契约，以及后续问答接口约定。
 
 需要覆盖默认值时设置对应环境变量；Docker Compose 可读取根目录 `.env`，Spring Boot 和前端运行所需变量应在各自终端或进程环境中配置。真实模型密钥只能放在本地 `.env`，该文件已被 Git 忽略。
 
@@ -151,6 +157,26 @@ cd ..
 ./scripts/dev-up.ps1
 ```
 
-当前 M1 已完成：业务数据库迁移、统一 API 错误契约、教师/学生真实登录、BCrypt 密码校验、JWT 签发与验证、角色导航、路由守卫以及课程/会话归属校验基础均已实现。前端可通过 `/auth/me` 在刷新后恢复身份；M2 课程管理、资料上传与建库功能后续实现。
+当前 M1–M2 已完成：真实认证、角色与资源归属、课程 CRUD、三类文件上传、处理版本状态机、RAG 内部契约、失败重建、索引/文件/业务记录删除和对应前端页面均已接通。M3 才会接入真实解析、Embedding 与向量索引。
+
+### M2 真实联调冒烟
+
+后端和 RAG 契约服务运行后，在项目根目录执行以下命令。脚本生成临时 PDF、DOCX、PPTX，验证上传、权限、重复文件、伪造文件、重建与删除，并保留一门联调课程：
+
+```powershell
+$env:M2_TEACHER_PASSWORD = 'TeacherDemo123!'
+$env:M2_STUDENT_PASSWORD = 'StudentDemo123!'
+$env:M2_STATE_FILE = "$env:TEMP\course-rag-m2-state.json"
+.\rag-service\.venv\Scripts\python.exe scripts/m2_smoke_test.py
+```
+
+重启后端后执行第二阶段，确认数据持久化并清理该课程及三份资料：
+
+```powershell
+$env:M2_VERIFY_ONLY = '1'
+.\rag-service\.venv\Scripts\python.exe scripts/m2_smoke_test.py
+```
+
+`M2_STATE_FILE` 仅保存联调课程和资料 UUID，不保存 Token 或密码。若第一阶段失败，请保留该文件和联调数据用于排查；成功完成第二阶段后文件会自动删除。
 
 后端测试包含独立 Docker PostgreSQL 迁移验证，会在随机端口启动临时容器并在结束后自动删除，因此执行 `mvn test` 前需要启动 Docker Desktop。

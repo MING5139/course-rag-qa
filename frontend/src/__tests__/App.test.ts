@@ -1,9 +1,9 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import type { Pinia } from 'pinia'
 import { createMemoryHistory } from 'vue-router'
 import type { Router } from 'vue-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.vue'
 import api, { TOKEN_STORAGE_KEY } from '../lib/api'
 import { createAppRouter, setupRouterGuard } from '../router'
@@ -19,6 +19,8 @@ vi.mock('../lib/api', async (importOriginal) => {
 
 const postMock = vi.mocked(api.post)
 const getMock = vi.mocked(api.get)
+
+enableAutoUnmount(afterEach)
 
 const teacherResponse: AuthResponse = {
   token: 'teacher-token',
@@ -47,7 +49,13 @@ describe('M1 authentication flow', () => {
 
   beforeEach(() => {
     localStorage.clear()
-    vi.clearAllMocks()
+    vi.resetAllMocks()
+    getMock.mockImplementation((url: string) => {
+      if (url === '/courses') {
+        return Promise.resolve({ data: { items: [], page: 0, size: 10, totalElements: 0, totalPages: 0 } })
+      }
+      return Promise.reject(new Error(`Unexpected GET ${url}`))
+    })
     pinia = createPinia()
     setActivePinia(pinia)
     router = createAppRouter(createMemoryHistory())
@@ -102,12 +110,17 @@ describe('M1 authentication flow', () => {
     expect(wrapper.text()).toContain('学生学习区')
     expect(wrapper.text()).toContain('智能问答')
     expect(wrapper.text()).not.toContain('教师工作区')
-    expect(wrapper.text()).not.toContain('资料管理')
+    expect(wrapper.text()).not.toContain('新建课程')
+    expect(wrapper.find('.danger-button').exists()).toBe(false)
   })
 
   it('restores the current user through auth/me after a refresh', async () => {
     localStorage.setItem(TOKEN_STORAGE_KEY, 'saved-token')
-    getMock.mockResolvedValue({ data: studentResponse.user })
+    getMock.mockImplementation((url: string) => Promise.resolve({
+      data: url === '/auth/me'
+        ? studentResponse.user
+        : { items: [], page: 0, size: 10, totalElements: 0, totalPages: 0 },
+    }))
 
     const wrapper = await renderAt('/student/courses')
 
@@ -148,12 +161,14 @@ describe('M1 authentication flow', () => {
     getMock
       .mockRejectedValueOnce({ isAxiosError: true, message: 'Network Error' })
       .mockResolvedValueOnce({ data: teacherResponse.user })
+      .mockResolvedValue({ data: { items: [], page: 0, size: 10, totalElements: 0, totalPages: 0 } })
     const wrapper = await renderAt('/teacher/courses')
 
     await wrapper.get('[data-test="retry-restore"]').trigger('click')
     await flushPromises()
 
-    expect(getMock).toHaveBeenCalledTimes(2)
+    expect(getMock).toHaveBeenCalledTimes(3)
+    expect(getMock.mock.calls.filter(([url]) => url === '/auth/me')).toHaveLength(2)
     expect(router.currentRoute.value.name).toBe('teacher-courses')
     expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBe('saved-token')
     expect(wrapper.text()).toContain('林老师')

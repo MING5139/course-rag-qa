@@ -5,6 +5,7 @@ import { setUnauthorizedHandler } from './lib/api'
 import { createAppRouter, setupRouterGuard } from './router'
 import { useAuthStore } from './stores/auth'
 import './style.css'
+import './course.css'
 
 const app = createApp(App)
 const pinia = createPinia()

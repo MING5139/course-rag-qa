@@ -3,6 +3,11 @@ package com.courserag.backend;
 import com.courserag.backend.user.Role;
 import com.courserag.backend.user.UserAccount;
 import com.courserag.backend.user.UserAccountRepository;
+import com.courserag.backend.course.Course;
+import com.courserag.backend.course.CourseRepository;
+import com.courserag.backend.document.Document;
+import com.courserag.backend.document.DocumentRepository;
+import com.courserag.backend.document.DocumentStatus;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.output.MigrateResult;
 import org.junit.jupiter.api.AfterAll;
@@ -52,6 +57,12 @@ class FlywayMigrationTest {
     @Autowired
     private UserAccountRepository userRepository;
 
+    @Autowired
+    private CourseRepository courseRepository;
+
+    @Autowired
+    private DocumentRepository documentRepository;
+
     @Test
     void migrationsCreateAllBusinessTablesAndCanBeReapplied() {
         List<String> tables = jdbcTemplate.queryForList(
@@ -61,7 +72,7 @@ class FlywayMigrationTest {
                 "users", "courses", "documents", "conversations", "messages", "answer_feedback");
         assertThat(flyway.info().applied())
                 .filteredOn(info -> info.getVersion() != null)
-                .hasSize(1);
+                .hasSize(2);
 
         MigrateResult repeatedMigration = flyway.migrate();
 
@@ -78,6 +89,29 @@ class FlywayMigrationTest {
 
         assertThat(userRepository.findById(saved.getId())).isPresent()
                 .get().extracting(UserAccount::getUsername).isEqualTo("persistent-user");
+    }
+
+    @Test
+    void documentStateChangesUseProcessingVersionToRejectStaleTasks() {
+        UserAccount teacher = userRepository.saveAndFlush(new UserAccount(
+                "state-teacher-" + UUID.randomUUID(), "状态测试教师", "$2a$12$test-only-hash", Role.TEACHER));
+        Course course = courseRepository.saveAndFlush(new Course(teacher, "状态机课程-" + UUID.randomUUID(), ""));
+        UUID documentId = UUID.randomUUID();
+        Document document = documentRepository.saveAndFlush(new Document(documentId, course, "chapter.pdf",
+                course.getId() + "/" + documentId + ".pdf", "application/pdf", 100, UUID.randomUUID().toString().replace("-", "") + "a".repeat(32)));
+
+        assertThat(documentRepository.markParsing(documentId, 0, java.time.Instant.now())).isEqualTo(1);
+        assertThat(documentRepository.markReady(documentId, 0, 8, java.time.Instant.now())).isEqualTo(1);
+        assertThat(documentRepository.markPendingForReparse(documentId, java.time.Instant.now())).isEqualTo(1);
+        assertThat(documentRepository.markReady(documentId, 0, 99, java.time.Instant.now())).isZero();
+        assertThat(documentRepository.markParsing(documentId, 1, java.time.Instant.now())).isEqualTo(1);
+        assertThat(documentRepository.markFailed(documentId, 1, "test failure", java.time.Instant.now())).isEqualTo(1);
+
+        Document reloaded = documentRepository.findById(documentId).orElseThrow();
+        assertThat(reloaded.getStatus()).isEqualTo(DocumentStatus.FAILED);
+        assertThat(reloaded.getRetryCount()).isEqualTo(1);
+        assertThat(reloaded.getProcessingVersion()).isEqualTo(1);
+        assertThat(reloaded.getChunkCount()).isNull();
     }
 
     private static final class DockerPostgreSQL implements AutoCloseable {

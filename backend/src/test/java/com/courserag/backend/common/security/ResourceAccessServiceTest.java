@@ -6,6 +6,8 @@ import com.courserag.backend.conversation.Conversation;
 import com.courserag.backend.conversation.ConversationRepository;
 import com.courserag.backend.course.Course;
 import com.courserag.backend.course.CourseRepository;
+import com.courserag.backend.document.Document;
+import com.courserag.backend.document.DocumentRepository;
 import com.courserag.backend.user.Role;
 import com.courserag.backend.user.UserAccount;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,9 @@ class ResourceAccessServiceTest {
 
     @Mock
     private ConversationRepository conversationRepository;
+
+    @Mock
+    private DocumentRepository documentRepository;
 
     @InjectMocks
     private ResourceAccessService resourceAccessService;
@@ -100,6 +105,24 @@ class ResourceAccessServiceTest {
                 .isSameAs(conversation);
         assertThatThrownBy(() -> resourceAccessService.requireConversationAccess(
                 conversationId, AuthenticatedUser.from(otherTeacher)))
+                .isInstanceOfSatisfying(ApiException.class, exception ->
+                        assertThat(exception.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    @Test
+    void teacherCannotManageAnotherTeachersDocument() {
+        UserAccount owner = user(Role.TEACHER);
+        UserAccount otherTeacher = user(Role.TEACHER);
+        Course course = new Course(owner, "操作系统", "");
+        UUID documentId = UUID.randomUUID();
+        Document document = new Document(documentId, course, "chapter.pdf", "generated.pdf",
+                "application/pdf", 100, "a".repeat(64));
+        when(documentRepository.findById(documentId)).thenReturn(Optional.of(document));
+
+        assertThat(resourceAccessService.requireManagedDocument(documentId, AuthenticatedUser.from(owner)))
+                .isSameAs(document);
+        assertThatThrownBy(() -> resourceAccessService.requireManagedDocument(
+                documentId, AuthenticatedUser.from(otherTeacher)))
                 .isInstanceOfSatisfying(ApiException.class, exception ->
                         assertThat(exception.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }

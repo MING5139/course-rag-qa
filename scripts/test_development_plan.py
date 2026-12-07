@@ -66,6 +66,13 @@ class DevelopmentPlanTest(unittest.TestCase):
         for command in ['mvn test', 'pnpm test', 'pnpm build', 'pytest', 'ruff check app tests']:
             with self.subTest(command=command):
                 self.assertIn(command, PLAN)
+    def test_m2_is_complete_without_claiming_real_indexing(self):
+        self.assertIn('### M2：课程与资料业务闭环', PLAN)
+        self.assertIn('（6 人日）', PLAN)
+        self.assertIn('M2 契约假实现', PLAN)
+        m2_section = PLAN.split('### M2：', maxsplit=1)[1].split('### M3：', maxsplit=1)[0]
+        self.assertNotIn('- [ ]', m2_section)
+        self.assertIn('**状态：已完成**', m2_section)
 
 
 if __name__ == '__main__':

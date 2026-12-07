@@ -1,8 +1,8 @@
-# M1 API 契约
+# M1–M2 API 契约
 
 > 对应技术方案：[TECHNICAL_DESIGN.md](./TECHNICAL_DESIGN.md)
 >
-> 当前已实现：`POST /api/auth/login`、`GET /api/auth/me`、统一认证错误及 JWT 安全链路。其余接口是后续里程碑的联调契约，不应视为已经上线。
+> 当前已实现：`POST /api/auth/login`、`GET /api/auth/me`、JWT 安全链路，以及本文 M2 课程与资料接口。M2 建库端是契约假实现；M3 真实解析、Embedding、向量索引和后续问答接口不应视为已经上线。
 
 ## 1. 通用约定
 
@@ -211,3 +211,84 @@ RAG 服务必须在 SQL 检索时限定 `courseId`，只返回系统绑定的引
 - 学生调用教师接口、跨教师课程操作、跨用户会话和反馈访问必须返回 403。
 - JWT 仅用于浏览器到业务后端；内部服务凭证独立配置，二者不可混用。
 - 后续开发若变更字段、状态或错误码，应先更新本契约并同步测试，再进行三端联调。
+
+## 6. M2 已实现课程与资料接口
+
+### 6.1 课程接口
+
+| 方法与路径 | 角色 | 成功状态 | 行为 |
+|---|---|---:|---|
+| `GET /api/courses?page=0&size=20` | 教师、学生 | 200 | 教师只列自己的课程；学生列出全部课程；按 `updatedAt` 倒序分页 |
+| `POST /api/courses` | 教师 | 201 | 创建当前教师课程 |
+| `PUT /api/courses/{courseId}` | 课程负责教师 | 200 | 更新名称和简介 |
+| `DELETE /api/courses/{courseId}` | 课程负责教师 | 204 | 仅允许删除无资料、无会话的课程 |
+
+分页范围为 `page >= 0`、`1 <= size <= 100`。创建和更新请求：
+
+```json
+{
+  "name": "操作系统",
+  "description": "进程、线程、内存与文件系统"
+}
+```
+
+`name` 去除首尾空白后为 1～100 字符，`description` 最多 500 字符。同一教师下课程名称忽略大小写唯一，冲突返回 `409 COURSE_NAME_CONFLICT`；课程仍有关联数据时返回 `409 COURSE_NOT_EMPTY`。
+
+分页响应为 `{ "items": [], "page": 0, "size": 20, "totalElements": 0, "totalPages": 0 }`。课程项在原有字段上增加 `documentCount` 和 `readyDocumentCount`，用于列表展示，不作为权限依据。
+
+### 6.2 资料接口
+
+| 方法与路径 | 角色 | 成功状态 | 行为 |
+|---|---|---:|---|
+| `GET /api/courses/{courseId}/documents` | 课程负责教师 | 200 | 按上传时间倒序列出资料 |
+| `POST /api/courses/{courseId}/documents` | 课程负责教师 | 202 | 接收一个 `multipart/form-data` 的 `file` 字段，创建 PENDING 记录并提交异步任务 |
+| `POST /api/documents/{documentId}/reparse` | 课程负责教师 | 202 | 仅 READY/FAILED 可重建；版本号与重试次数加一，状态变为 PENDING |
+| `DELETE /api/documents/{documentId}` | 课程负责教师 | 204 | 仅 READY/FAILED 可删除；按索引、原始文件、业务记录顺序执行 |
+
+资料响应字段：
+
+```json
+{
+  "id": "4563b2f8-3685-4f0c-939d-ffefeaef8aa5",
+  "courseId": "36c300a2-95f5-43ab-a40b-c6ae4974f0ec",
+  "originalName": "第二章_进程与线程.pptx",
+  "sizeBytes": 2456789,
+  "status": "PENDING",
+  "failureReason": null,
+  "retryCount": 0,
+  "chunkCount": null,
+  "createdAt": "2026-12-07T08:00:00Z",
+  "updatedAt": "2026-12-07T08:00:00Z"
+}
+```
+
+`storagePath`、内容哈希、内部凭证和上游异常堆栈不会返回浏览器。M2 契约假实现成功时 `chunkCount=0`、`vectorDimension=0`，这只表示联调任务完成，不代表真实知识库已经生成。
+
+### 6.3 文件与状态约束
+
+- 单文件必须非空且不超过 50 MB，每门课程最多 50 份；仅接受 PDF、DOCX、PPTX。
+- 服务端同时检查扩展名、声明 MIME、文件特征；DOCX/PPTX 还检查 ZIP 中的必需内部条目。
+- 存储路径由服务端使用课程 UUID 和资料 UUID 生成，忽略客户端路径；内容哈希用于同课程重复文件检测。
+- 重复内容返回 `409 DUPLICATE_DOCUMENT`，数量超限返回 `409 DOCUMENT_LIMIT_REACHED`。
+- 状态固定为 `PENDING → PARSING → READY/FAILED`；READY/FAILED 可重新进入 PENDING。非法操作返回 `409 INVALID_STATE_TRANSITION`。
+- 所有异步更新同时匹配资料 ID、处理版本和当前状态，旧任务或重复任务不得覆盖新版本结果。
+- 建库调用对连接/读取超时和 5xx 做有限重试；最终失败保存可读的 `failureReason`。删除索引失败时保留资料并返回 502/504，文件删除失败时保留 FAILED 记录供重试。
+
+### 6.4 M2 内部 RAG 契约假实现
+
+- `POST /internal/documents/{documentId}/index`：校验独立内部请求头、路径与资料 ID 一致性以及文件可达性，返回契约 READY 结果。
+- `DELETE /internal/documents/{documentId}/index`：幂等返回 204。
+- 两个端点要求 `X-Internal-Service-Token`；错误凭证返回 401。该实现不解析文本、不调用 Embedding、不写 pgvector，M3 必须替换其内部实现并保持 Java 客户端契约。
+
+### 6.5 M2 错误码补充
+
+| 状态 | 错误码示例 |
+|---:|---|
+| 400 | `MALFORMED_REQUEST` |
+| 409 | `COURSE_NAME_CONFLICT`、`COURSE_NOT_EMPTY`、`DUPLICATE_DOCUMENT`、`DOCUMENT_LIMIT_REACHED`、`INVALID_STATE_TRANSITION` |
+| 413 | `FILE_TOO_LARGE` |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` |
+| 422 | `DOCUMENT_CONTENT_INVALID` |
+| 500 | `FILE_STORAGE_ERROR`、`FILE_DELETE_FAILED` |
+| 502 | `UPSTREAM_SERVICE_ERROR` |
+| 504 | `UPSTREAM_TIMEOUT` |

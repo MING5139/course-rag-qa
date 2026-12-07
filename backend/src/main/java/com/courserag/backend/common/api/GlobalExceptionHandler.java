@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -79,6 +80,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     ResponseEntity<ApiErrorResponse> handleAccessDenied(HttpServletRequest request) {
         return respond(HttpStatus.FORBIDDEN, "FORBIDDEN", "当前账号无权执行此操作", request, null);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ResponseEntity<ApiErrorResponse> handleDataConflict(HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, "RESOURCE_CONFLICT", "数据与现有记录冲突或仍被其他数据关联", request, null);
     }
 
     @ExceptionHandler(Exception.class)
