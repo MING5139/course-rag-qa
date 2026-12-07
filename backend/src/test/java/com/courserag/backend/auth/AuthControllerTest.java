@@ -17,6 +17,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -171,6 +172,18 @@ class AuthControllerTest {
         String token = jwtService.generateToken(student).value();
         when(userRepository.findById(student.getId()))
                 .thenThrow(new DataAccessResourceFailureException("database unavailable"));
+
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
+    }
+
+    @Test
+    void transactionFailureDuringAuthenticationReturnsServerError() throws Exception {
+        UserAccount student = user("student", Role.STUDENT, "password");
+        String token = jwtService.generateToken(student).value();
+        when(userRepository.findById(student.getId()))
+                .thenThrow(new CannotCreateTransactionException("transaction begin failed"));
 
         mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
                 .andExpect(status().isInternalServerError())
