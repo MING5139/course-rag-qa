@@ -34,6 +34,13 @@ const studentResponse: AuthResponse = {
   user: { id: 'student-id', username: 'student', displayName: '陈同学', role: 'STUDENT' },
 }
 
+function httpError(status: number, code: string) {
+  return {
+    isAxiosError: true,
+    response: { status, data: { status, code, message: code } },
+  }
+}
+
 describe('M1 authentication flow', () => {
   let pinia: Pinia
   let router: Router
@@ -111,12 +118,57 @@ describe('M1 authentication flow', () => {
 
   it('clears an invalid saved token and returns to login', async () => {
     localStorage.setItem(TOKEN_STORAGE_KEY, 'expired-token')
-    getMock.mockRejectedValue(new Error('expired'))
+    getMock.mockRejectedValue(httpError(401, 'TOKEN_EXPIRED'))
 
     await renderAt('/teacher/courses')
 
     expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.expired).toBe('1')
     expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull()
+  })
+
+  it.each([
+    ['network failure', { isAxiosError: true, message: 'Network Error' }],
+    ['server failure', httpError(500, 'INTERNAL_ERROR')],
+  ])('retains the token and offers retry after %s', async (_label, error) => {
+    localStorage.setItem(TOKEN_STORAGE_KEY, 'saved-token')
+    getMock.mockRejectedValue(error)
+
+    const wrapper = await renderAt('/teacher/courses')
+
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.unavailable).toBe('1')
+    expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBe('saved-token')
+    expect(wrapper.text()).toContain('无法连接服务器')
+    expect(wrapper.find('[data-test="retry-restore"]').exists()).toBe(true)
+  })
+
+  it('retries identity restoration without requiring credentials again', async () => {
+    localStorage.setItem(TOKEN_STORAGE_KEY, 'saved-token')
+    getMock
+      .mockRejectedValueOnce({ isAxiosError: true, message: 'Network Error' })
+      .mockResolvedValueOnce({ data: teacherResponse.user })
+    const wrapper = await renderAt('/teacher/courses')
+
+    await wrapper.get('[data-test="retry-restore"]').trigger('click')
+    await flushPromises()
+
+    expect(getMock).toHaveBeenCalledTimes(2)
+    expect(router.currentRoute.value.name).toBe('teacher-courses')
+    expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBe('saved-token')
+    expect(wrapper.text()).toContain('林老师')
+  })
+
+  it('shows a disabled-account notice while clearing the session', async () => {
+    localStorage.setItem(TOKEN_STORAGE_KEY, 'disabled-token')
+    getMock.mockRejectedValue(httpError(403, 'ACCOUNT_DISABLED'))
+
+    const wrapper = await renderAt('/student/courses')
+
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.disabled).toBe('1')
+    expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull()
+    expect(wrapper.text()).toContain('账号已被禁用')
   })
 
   it('logs out and removes the saved token', async () => {

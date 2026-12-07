@@ -9,6 +9,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -26,10 +27,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UserAccountRepository userRepository;
+    private final SecurityErrorHandler securityErrorHandler;
 
-    public JwtAuthenticationFilter(JwtService jwtService, UserAccountRepository userRepository) {
+    public JwtAuthenticationFilter(
+            JwtService jwtService,
+            UserAccountRepository userRepository,
+            SecurityErrorHandler securityErrorHandler
+    ) {
         this.jwtService = jwtService;
         this.userRepository = userRepository;
+        this.securityErrorHandler = securityErrorHandler;
     }
 
     @Override
@@ -40,7 +47,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     ) throws ServletException, IOException {
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header != null && header.startsWith("Bearer ")) {
-            authenticate(header.substring(7), request);
+            try {
+                authenticate(header.substring(7), request);
+            } catch (DataAccessException exception) {
+                SecurityContextHolder.clearContext();
+                securityErrorHandler.writeInternalError(request, response);
+                return;
+            }
         }
         filterChain.doFilter(request, response);
     }

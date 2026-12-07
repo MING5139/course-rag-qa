@@ -10,22 +10,44 @@ const router = useRouter()
 const username = ref('')
 const password = ref('')
 const submitting = ref(false)
+const reconnecting = ref(false)
 const errorMessage = ref('')
-const sessionExpired = computed(() => route.query.expired === '1')
+const sessionExpired = computed(() => auth.sessionEndReason === 'expired'
+  || (!auth.sessionEndReason && route.query.expired === '1'))
+const accountDisabled = computed(() => auth.sessionEndReason === 'disabled'
+  || (!auth.sessionEndReason && route.query.disabled === '1'))
+const serverUnavailable = computed(() => Boolean(auth.restoreError)
+  || (!auth.sessionEndReason && route.query.unavailable === '1'))
+
+function requestedDestination(fallbackRole: 'TEACHER' | 'STUDENT'): string {
+  return typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
+    ? route.query.redirect
+    : homePathForRole(fallbackRole)
+}
 
 async function submit(): Promise<void> {
   errorMessage.value = ''
   submitting.value = true
   try {
     const user = await auth.login({ username: username.value.trim(), password: password.value })
-    const requested = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
-      ? route.query.redirect
-      : homePathForRole(user.role)
-    await router.replace(requested)
+    await router.replace(requestedDestination(user.role))
   } catch (error) {
     errorMessage.value = apiErrorMessage(error, '登录失败，请检查网络后重试')
   } finally {
     submitting.value = false
+  }
+}
+
+async function retryRestore(): Promise<void> {
+  errorMessage.value = ''
+  reconnecting.value = true
+  try {
+    await auth.restore(true)
+    if (auth.isAuthenticated && auth.user) {
+      await router.replace(requestedDestination(auth.user.role))
+    }
+  } finally {
+    reconnecting.value = false
   }
 }
 </script>
@@ -53,6 +75,10 @@ async function submit(): Promise<void> {
         <p class="login-description">使用教师或学生账号进入对应工作区。</p>
 
         <div v-if="sessionExpired" class="notice" role="status">登录状态已失效，请重新登录。</div>
+        <div v-if="accountDisabled" class="notice" role="status">账号已被禁用，请联系课程管理员。</div>
+        <div v-if="serverUnavailable" class="notice" role="status">
+          无法连接服务器，请检查网络后重试。已有登录凭证仍保留在本机。
+        </div>
         <div v-if="errorMessage" class="error-banner" role="alert">{{ errorMessage }}</div>
 
         <label class="form-field" for="username">
@@ -65,7 +91,7 @@ async function submit(): Promise<void> {
             required
             maxlength="50"
             placeholder="请输入用户名"
-            :disabled="submitting"
+            :disabled="submitting || reconnecting"
           >
         </label>
         <label class="form-field" for="password">
@@ -79,10 +105,20 @@ async function submit(): Promise<void> {
             required
             maxlength="72"
             placeholder="请输入密码"
-            :disabled="submitting"
+            :disabled="submitting || reconnecting"
           >
         </label>
-        <button class="primary-button login-submit" type="submit" :disabled="submitting">
+        <button
+          v-if="serverUnavailable && auth.token"
+          class="primary-button login-submit"
+          data-test="retry-restore"
+          type="button"
+          :disabled="reconnecting"
+          @click="retryRestore"
+        >
+          {{ reconnecting ? '正在重新连接…' : '重新连接并恢复登录' }}
+        </button>
+        <button class="primary-button login-submit" type="submit" :disabled="submitting || reconnecting">
           {{ submitting ? '正在登录…' : '登录' }}
         </button>
         <p class="login-note">本地账号由后端环境变量初始化；正式环境不会提供身份切换入口。</p>

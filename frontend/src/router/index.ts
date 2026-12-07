@@ -41,7 +41,11 @@ export function setupRouterGuard(router: Router): void {
       return auth.isAuthenticated ? auth.homePath : true
     }
     if (to.meta.requiresAuth && !auth.isAuthenticated) {
-      return { name: 'login', query: { redirect: to.fullPath } }
+      const query: Record<string, string> = { redirect: to.fullPath }
+      if (auth.sessionEndReason === 'disabled') query.disabled = '1'
+      else if (auth.sessionEndReason === 'expired') query.expired = '1'
+      else if (auth.restoreError) query.unavailable = '1'
+      return { name: 'login', query }
     }
     if (to.meta.role && auth.user?.role !== to.meta.role) {
       return auth.homePath

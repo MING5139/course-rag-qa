@@ -23,8 +23,12 @@ api.interceptors.response.use(
   (response) => response,
   (error: unknown) => {
     if (axios.isAxiosError(error) && error.response?.status === 401) {
-      localStorage.removeItem(TOKEN_STORAGE_KEY)
-      unauthorizedHandler?.()
+      const requestUrl = error.config?.url ?? ''
+      const isLoginRequest = /(^|\/)auth\/login(?:[?#]|$)/.test(requestUrl)
+      if (!isLoginRequest) {
+        localStorage.removeItem(TOKEN_STORAGE_KEY)
+        unauthorizedHandler?.()
+      }
     }
     return Promise.reject(error)
   },

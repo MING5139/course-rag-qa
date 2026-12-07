@@ -46,6 +46,10 @@ public class SecurityErrorHandler implements AuthenticationEntryPoint, AccessDen
         write(response, request, 403, "FORBIDDEN", "当前账号无权执行此操作");
     }
 
+    public void writeInternalError(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        write(response, request, 500, "INTERNAL_ERROR", "服务暂时不可用，请稍后重试");
+    }
+
     private void write(
             HttpServletResponse response,
             HttpServletRequest request,

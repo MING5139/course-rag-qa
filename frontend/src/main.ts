@@ -14,7 +14,7 @@ const router = createAppRouter()
 setupRouterGuard(router)
 setUnauthorizedHandler(() => {
   const auth = useAuthStore(pinia)
-  auth.clearSession()
+  auth.clearSession('expired')
   if (router.currentRoute.value.name !== 'login') {
     void router.push({ name: 'login', query: { expired: '1' } })
   }

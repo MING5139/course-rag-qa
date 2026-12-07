@@ -35,6 +35,7 @@
 | 401 | 未登录、凭证错误、Token 无效或过期 | `AUTHENTICATION_REQUIRED`、`INVALID_CREDENTIALS`、`INVALID_TOKEN`、`TOKEN_EXPIRED` |
 | 403 | 身份有效但角色不允许、账号禁用或资源不属于当前用户 | `FORBIDDEN`、`ACCOUNT_DISABLED`、`RESOURCE_ACCESS_DENIED` |
 | 404 | 目标资源不存在；可通过资源枚举场景按权限策略改用 403 | `RESOURCE_NOT_FOUND` |
+| 405 | 请求方法不被目标接口支持 | `METHOD_NOT_ALLOWED` |
 | 409 | 唯一约束、当前状态与操作冲突、重复任务 | `RESOURCE_CONFLICT`、`INVALID_STATE_TRANSITION` |
 | 413 | 上传超过配置大小 | `FILE_TOO_LARGE` |
 | 415 | 不支持的资料类型 | `UNSUPPORTED_MEDIA_TYPE` |
