@@ -9,10 +9,10 @@ public class RagServiceProperties {
     private String baseUrl = "http://127.0.0.1:8000";
     private String internalServiceToken = "local-rag-internal-token-change-me";
     private Duration connectTimeout = Duration.ofSeconds(2);
-    private Duration readTimeout = Duration.ofSeconds(10);
+    private Duration readTimeout = Duration.ofSeconds(120);
     private int maxAttempts = 3;
     private Duration retryBackoff = Duration.ofMillis(100);
-    private String embeddingModel = "m2-contract-stub";
+    private String embeddingModel = "hashing-local-v1";
 
     public String getBaseUrl() { return baseUrl; }
     public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }

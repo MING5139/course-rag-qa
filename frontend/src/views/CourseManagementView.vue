@@ -118,7 +118,7 @@ onMounted(loadCourses)
     </div>
 
     <div v-if="isTeacher" class="notice">
-      当前建库任务使用 M2 契约假实现，用于验证上传和状态闭环；真实解析与向量索引将在 M3 接入。
+      M3 已接入真实文档解析、知识分段与 pgvector 向量索引；资料“可用”表示建库完成，可进入后续课程问答。
     </div>
     <div v-if="noticeMessage" class="success-banner" role="status">{{ noticeMessage }}</div>
     <div v-if="errorMessage" class="error-banner" role="alert">{{ errorMessage }}</div>

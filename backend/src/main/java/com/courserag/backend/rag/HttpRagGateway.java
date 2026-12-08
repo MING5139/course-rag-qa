@@ -1,5 +1,7 @@
 package com.courserag.backend.rag;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -17,6 +19,7 @@ import java.util.function.Supplier;
 @Component
 public class HttpRagGateway implements RagGateway {
     static final String INTERNAL_TOKEN_HEADER = "X-Internal-Service-Token";
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private final RagServiceProperties properties;
     private final RestClient client;
@@ -41,7 +44,8 @@ public class HttpRagGateway implements RagGateway {
                         .toEntity(RagIndexResult.class);
                 RagIndexResult result = response.getBody();
                 if (result == null || !command.documentId().equals(result.documentId())
-                        || !"READY".equals(result.status()) || result.chunkCount() < 0) {
+                        || !"READY".equals(result.status()) || result.chunkCount() <= 0
+                        || result.vectorDimension() <= 0) {
                     throw new RagServiceException("RAG 服务返回了无效的建库结果", false, false, null);
                 }
                 return result;
@@ -101,7 +105,7 @@ public class HttpRagGateway implements RagGateway {
     private RagServiceException translate(RestClientResponseException exception) {
         HttpStatusCode status = exception.getStatusCode();
         if (status.value() == 422) {
-            return new RagServiceException("文档没有可提取的有效文字或文档结构无效", false, false, exception);
+            return new RagServiceException(permanentErrorMessage(exception), false, false, exception);
         }
         if (status.is5xxServerError()) {
             boolean timeout = status.value() == 504;
@@ -111,6 +115,22 @@ public class HttpRagGateway implements RagGateway {
             return new RagServiceException("RAG 内部服务认证失败", false, false, exception);
         }
         return new RagServiceException("RAG 服务拒绝了处理请求", false, false, exception);
+    }
+
+    private String permanentErrorMessage(RestClientResponseException exception) {
+        try {
+            JsonNode body = OBJECT_MAPPER.readTree(exception.getResponseBodyAsByteArray());
+            String code = body.path("code").asText();
+            return switch (code) {
+                case "EMBEDDING_MODEL_CONFLICT" -> "Embedding 模型配置不一致，请检查后端与 RAG 服务配置";
+                case "EMBEDDING_CONFIGURATION_ERROR" -> "Embedding 模型或接口配置不正确，请检查配置后重试";
+                case "VALIDATION_ERROR" -> "RAG 建库请求格式不正确";
+                case "DOCUMENT_CONTENT_INVALID" -> "文档没有可提取的有效文字或文档结构无效";
+                default -> "文档解析或建库校验未通过，请检查资料与配置";
+            };
+        } catch (Exception ignored) {
+            return "文档没有可提取的有效文字或文档结构无效";
+        }
     }
 
     private RagServiceException translate(ResourceAccessException exception) {

@@ -139,13 +139,13 @@ onUnmounted(() => {
     <RouterLink class="back-link" :to="{ name: 'teacher-courses' }">← 返回课程管理</RouterLink>
     <div class="section-heading">
       <div>
-        <p class="eyebrow">M2 · 资料处理闭环</p>
+        <p class="eyebrow">M3 · 真实解析与向量建库</p>
         <h1>{{ courseName }} · 资料管理</h1>
         <p>上传课件后跟踪处理状态；失败资料会保留原因，并可重新解析。</p>
       </div>
     </div>
 
-    <div class="notice">M2 建库端为契约假实现，“可用”表示联调流程完成；M3 才会生成真实文本片段和向量索引。</div>
+    <div class="notice">M3 已接入真实解析、知识分段与 pgvector 向量索引。默认哈希向量仅用于功能联调；语义检索请配置真实 Embedding 模型。</div>
     <div v-if="noticeMessage" class="success-banner" role="status">{{ noticeMessage }}</div>
     <div v-if="errorMessage" class="error-banner" role="alert">{{ errorMessage }}</div>
 

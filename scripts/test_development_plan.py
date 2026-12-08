@@ -73,6 +73,15 @@ class DevelopmentPlanTest(unittest.TestCase):
         m2_section = PLAN.split('### M2：', maxsplit=1)[1].split('### M3：', maxsplit=1)[0]
         self.assertNotIn('- [ ]', m2_section)
         self.assertIn('**状态：已完成**', m2_section)
+    def test_m3_is_complete_with_real_indexing_and_explicit_test_vector_boundary(self):
+        m3_section = PLAN.split('### M3：', maxsplit=1)[1].split('### M4：', maxsplit=1)[0]
+        self.assertIn('**状态：已完成', m3_section)
+        self.assertIn('processingVersion', m3_section)
+        self.assertIn('V1__create_document_chunks.sql', m3_section)
+        self.assertIn('重建无重复', m3_section)
+        self.assertIn('删除后最近邻检索为空', m3_section)
+        self.assertIn('未以哈希向量冒充', m3_section)
+        self.assertNotIn('- [ ]', m3_section)
 
 
 if __name__ == '__main__':

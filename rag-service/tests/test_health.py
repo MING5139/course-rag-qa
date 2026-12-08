@@ -12,5 +12,5 @@ def test_health_returns_service_status() -> None:
     assert response.json() == {
         "status": "UP",
         "service": "course-rag-qa-rag-service",
-        "version": "0.2.0",
+        "version": "0.3.0",
     }

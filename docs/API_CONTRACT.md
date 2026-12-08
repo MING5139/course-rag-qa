@@ -2,7 +2,7 @@
 
 > 对应技术方案：[TECHNICAL_DESIGN.md](./TECHNICAL_DESIGN.md)
 >
-> 当前已实现：`POST /api/auth/login`、`GET /api/auth/me`、JWT 安全链路，以及本文 M2 课程与资料接口。M2 建库端是契约假实现；M3 真实解析、Embedding、向量索引和后续问答接口不应视为已经上线。
+> 当前已实现：M1 认证、M2 课程与资料接口，以及 M3 真实文档解析、Embedding 和 pgvector 建库/删除接口。后续课程问答接口不应视为已经上线。
 
 ## 1. 通用约定
 
@@ -144,7 +144,7 @@
 
 无用评价的 `reason` 为 `INACCURATE`、`NOT_ANSWERED`、`CITATION_MISMATCH` 或 `OTHER`；`comment` 最多 1000 字符。有用评价不填写原因。
 
-## 4. Spring Boot 与 RAG 内部接口（后续里程碑）
+## 4. Spring Boot 与 RAG 内部接口（M3 已实现建库；问答属于 M4）
 
 内部接口使用 `X-Internal-Service-Token: <独立凭证>`，不接收或依赖用户 JWT。业务后端设置连接/读取超时，只对可安全重试的幂等操作执行有限重试。
 
@@ -158,12 +158,27 @@
   "documentId": "4563b2f8-3685-4f0c-939d-ffefeaef8aa5",
   "storagePath": "受控内部路径",
   "originalName": "第二章_进程与线程.pptx",
-  "contentHash": "64 位 SHA-256",
-  "embeddingModel": "由服务端配置核对的模型标识"
+  "contentHash": "64 位小写 SHA-256",
+  "embeddingModel": "由服务端配置核对的模型标识",
+  "processingVersion": 0
 }
 ```
 
-成功返回 `200`，包含 `documentId/status/chunkCount/embeddingModel/vectorDimension`。同一 `documentId + contentHash` 重试保持幂等；无有效文字返回 `422 DOCUMENT_CONTENT_INVALID`。存储路径只通过受控内部通道传递，绝不出现在浏览器响应或日志错误正文中。
+成功返回 `200`：
+
+```json
+{
+  "documentId": "4563b2f8-3685-4f0c-939d-ffefeaef8aa5",
+  "status": "READY",
+  "chunkCount": 12,
+  "embeddingModel": "hashing-local-v1",
+  "vectorDimension": 64
+}
+```
+
+同一 `documentId + processingVersion + contentHash + embeddingModel + vectorDimension` 重试复用已有结果；重新解析由后端增加 `processingVersion`，在单事务内替换旧分段。同课程其他资料存在不同模型或维度时返回 422，不混合写入。无有效文字返回 `422 DOCUMENT_CONTENT_INVALID`。存储路径只通过受控内部通道传递，绝不出现在浏览器响应或日志错误正文中。
+
+内部错误响应包含 `code/message/stage/retryable`。主要错误码为 `DOCUMENT_CONTENT_INVALID`、`EMBEDDING_MODEL_CONFLICT`、`EMBEDDING_CONFIGURATION_ERROR`、`EMBEDDING_UPSTREAM_ERROR`、`INDEX_STORAGE_ERROR`；上游密钥、堆栈和原始异常正文不进入该结构。
 
 ### 4.2 删除索引
 
@@ -262,7 +277,7 @@ RAG 服务必须在 SQL 检索时限定 `courseId`，只返回系统绑定的引
 }
 ```
 
-`storagePath`、内容哈希、内部凭证和上游异常堆栈不会返回浏览器。M2 契约假实现成功时 `chunkCount=0`、`vectorDimension=0`，这只表示联调任务完成，不代表真实知识库已经生成。
+`storagePath`、内容哈希、内部凭证和上游异常堆栈不会返回浏览器。M3 真实建库成功时 `chunkCount > 0`、`vectorDimension > 0`；历史 M2 契约假实现的零值结果不再被后端接受。
 
 ### 6.3 文件与状态约束
 
@@ -274,13 +289,15 @@ RAG 服务必须在 SQL 检索时限定 `courseId`，只返回系统绑定的引
 - 所有异步更新同时匹配资料 ID、处理版本和当前状态，旧任务或重复任务不得覆盖新版本结果。
 - 建库调用对连接/读取超时和 5xx 做有限重试；最终失败保存可读的 `failureReason`。删除索引失败时保留资料并返回 502/504，文件删除失败时保留 FAILED 记录供重试。
 
-### 6.4 M2 内部 RAG 契约假实现
+### 6.4 M3 真实解析与向量索引
 
-- `POST /internal/documents/{documentId}/index`：校验独立内部请求头、路径与资料 ID 一致性以及文件可达性，返回契约 READY 结果。
-- `DELETE /internal/documents/{documentId}/index`：幂等返回 204。
-- 两个端点要求 `X-Internal-Service-Token`；错误凭证返回 401。该实现不解析文本、不调用 Embedding、不写 pgvector，M3 必须替换其内部实现并保持 Java 客户端契约。
+- `POST /internal/documents/{documentId}/index`：校验内部凭证和请求后，真实解析 PDF/DOCX/PPTX，清洗与分段，调用所配置的 Embedding 提供方，并在 pgvector 中幂等替换该资料索引。
+- `DELETE /internal/documents/{documentId}/index`：在同一事务中删除知识分段和索引状态，无论原先是否存在均返回 204。
+- 两个端点要求 `X-Internal-Service-Token`；错误凭证返回 401。后端默认读取超时为 120 秒，对连接/读取超时与 5xx 做有限重试，非重试型 422 直接映射为安全失败原因。
+- 来源位置 JSON 字段为 `sourceType/pageNumber/slideNumber/heading/headingLevel/paragraphStart/paragraphEnd`，按格式保留适用字段，不为 DOCX 伪造页码。
+- 默认 `hashing-local-v1` 是确定性功能测试提供方，不具备语义能力；真实语义建库需配置 OpenAI 兼容 Embedding API，并保证后端与 RAG 的模型标识一致。
 
-### 6.5 M2 错误码补充
+### 6.5 M2/M3 错误码补充
 
 | 状态 | 错误码示例 |
 |---:|---|
@@ -288,7 +305,7 @@ RAG 服务必须在 SQL 检索时限定 `courseId`，只返回系统绑定的引
 | 409 | `COURSE_NAME_CONFLICT`、`COURSE_NOT_EMPTY`、`DUPLICATE_DOCUMENT`、`DOCUMENT_LIMIT_REACHED`、`INVALID_STATE_TRANSITION` |
 | 413 | `FILE_TOO_LARGE` |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` |
-| 422 | `DOCUMENT_CONTENT_INVALID` |
+| 422 | `DOCUMENT_CONTENT_INVALID`、`EMBEDDING_MODEL_CONFLICT`、`EMBEDDING_CONFIGURATION_ERROR` |
 | 500 | `FILE_STORAGE_ERROR`、`FILE_DELETE_FAILED` |
 | 502 | `UPSTREAM_SERVICE_ERROR` |
 | 504 | `UPSTREAM_TIMEOUT` |

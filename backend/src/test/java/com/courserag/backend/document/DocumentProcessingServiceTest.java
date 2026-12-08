@@ -44,15 +44,17 @@ class DocumentProcessingServiceTest {
 
     @Test
     void successfulTaskTransitionsPendingToParsingThenReady() {
-        snapshot(0, "m2-contract-stub");
-        when(ragGateway.index(any())).thenReturn(new RagIndexResult(documentId, "READY", 12, "m2-contract-stub", 1536));
+        snapshot(0, "hashing-local-v1");
+        when(ragGateway.index(any())).thenReturn(new RagIndexResult(documentId, "READY", 12, "hashing-local-v1", 1536));
 
         processingService.processAsync(documentId, 0);
 
         var order = org.mockito.Mockito.inOrder(documentRepository, ragGateway);
+        var commandCaptor = org.mockito.ArgumentCaptor.forClass(RagIndexCommand.class);
         order.verify(documentRepository).markParsing(eq(documentId), eq(0L), any());
-        order.verify(ragGateway).index(any(RagIndexCommand.class));
+        order.verify(ragGateway).index(commandCaptor.capture());
         order.verify(documentRepository).markReady(eq(documentId), eq(0L), eq(12), any());
+        org.assertj.core.api.Assertions.assertThat(commandCaptor.getValue().processingVersion()).isZero();
         verify(documentRepository, never()).markFailed(any(), anyLong(), anyString(), any());
     }
 
@@ -69,7 +71,7 @@ class DocumentProcessingServiceTest {
 
     @Test
     void upstreamFailureBecomesFailedWithReadableReason() {
-        snapshot(1, "m2-contract-stub");
+        snapshot(1, "hashing-local-v1");
         when(ragGateway.index(any())).thenThrow(new RagServiceException("RAG 服务响应超时", true, true, null));
 
         processingService.processAsync(documentId, 1);
@@ -80,7 +82,7 @@ class DocumentProcessingServiceTest {
 
     @Test
     void embeddingModelMismatchCannotBecomeReady() {
-        snapshot(0, "m2-contract-stub");
+        snapshot(0, "hashing-local-v1");
         when(ragGateway.index(any())).thenReturn(new RagIndexResult(documentId, "READY", 12, "other-model", 1536));
 
         processingService.processAsync(documentId, 0);

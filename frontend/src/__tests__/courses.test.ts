@@ -70,7 +70,7 @@ function coursePage(items = [course]) {
   return { items, page: 0, size: 10, totalElements: items.length, totalPages: 1 }
 }
 
-describe('M2 course and document workflows', () => {
+describe('M2 course workflows and M3 document indexing', () => {
   let pinia: Pinia
 
   beforeEach(() => {
@@ -174,6 +174,8 @@ describe('M2 course and document workflows', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('可用')
     expect(wrapper.text()).toContain('知识片段：12')
+    expect(wrapper.text()).toContain('真实解析')
+    expect(wrapper.text()).not.toContain('契约假实现')
     wrapper.unmount()
   })
 

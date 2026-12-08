@@ -42,7 +42,7 @@ public class DocumentProcessingService {
             if (snapshot.isEmpty()) {
                 return;
             }
-            RagIndexCommand command = toCommand(snapshot.get());
+            RagIndexCommand command = toCommand(snapshot.get(), processingVersion);
             RagIndexResult result = ragGateway.index(command);
             if (!command.embeddingModel().equals(result.embeddingModel())) {
                 throw new RagServiceException("建库使用的 Embedding 模型与当前配置不一致", false, false, null);
@@ -55,10 +55,10 @@ public class DocumentProcessingService {
         }
     }
 
-    private RagIndexCommand toCommand(DocumentProcessingSnapshot snapshot) {
+    private RagIndexCommand toCommand(DocumentProcessingSnapshot snapshot, long processingVersion) {
         String absolutePath = documentStorage.resolve(snapshot.storagePath()).toString();
         return new RagIndexCommand(snapshot.courseId(), snapshot.documentId(), absolutePath,
-                snapshot.originalName(), snapshot.contentHash(), properties.getEmbeddingModel());
+                snapshot.originalName(), snapshot.contentHash(), properties.getEmbeddingModel(), processingVersion);
     }
 
     private void fail(UUID documentId, long processingVersion, String reason, Exception exception) {

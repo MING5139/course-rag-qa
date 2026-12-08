@@ -8,6 +8,7 @@ public record RagIndexCommand(
         String storagePath,
         String originalName,
         String contentHash,
-        String embeddingModel
+        String embeddingModel,
+        long processingVersion
 ) {
 }

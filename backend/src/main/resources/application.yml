@@ -42,10 +42,10 @@ rag-service:
   base-url: ${RAG_SERVICE_BASE_URL:http://127.0.0.1:8000}
   internal-service-token: ${RAG_INTERNAL_SERVICE_TOKEN:local-rag-internal-token-change-me}
   connect-timeout: ${RAG_CONNECT_TIMEOUT:2s}
-  read-timeout: ${RAG_READ_TIMEOUT:10s}
+  read-timeout: ${RAG_READ_TIMEOUT:120s}
   max-attempts: ${RAG_MAX_ATTEMPTS:3}
   retry-backoff: ${RAG_RETRY_BACKOFF:100ms}
-  embedding-model: ${EMBEDDING_MODEL:m2-contract-stub}
+  embedding-model: ${EMBEDDING_MODEL:hashing-local-v1}
 
 management:
   endpoints:

@@ -53,16 +53,17 @@ class HttpRagGatewayTest {
     void retriesIdempotentIndexAfterServerErrorsAndSendsInternalToken() {
         AtomicInteger calls = new AtomicInteger();
         AtomicReference<String> token = new AtomicReference<>();
+        AtomicReference<String> requestBody = new AtomicReference<>();
         handler.set(exchange -> {
             token.set(exchange.getRequestHeaders().getFirst(HttpRagGateway.INTERNAL_TOKEN_HEADER));
-            exchange.getRequestBody().readAllBytes();
+            requestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             if (calls.incrementAndGet() < 3) {
                 exchange.sendResponseHeaders(503, -1);
                 exchange.close();
                 return;
             }
             respond(exchange, 200, "{\"documentId\":\"" + documentId + "\",\"status\":\"READY\"," +
-                    "\"chunkCount\":0,\"embeddingModel\":\"m2-contract-stub\",\"vectorDimension\":0}");
+                    "\"chunkCount\":2,\"embeddingModel\":\"hashing-local-v1\",\"vectorDimension\":64}");
         });
 
         RagIndexResult result = gateway().index(command());
@@ -70,6 +71,7 @@ class HttpRagGatewayTest {
         assertThat(result.status()).isEqualTo("READY");
         assertThat(calls).hasValue(3);
         assertThat(token).hasValue(properties.getInternalServiceToken());
+        assertThat(requestBody.get()).contains("\"processingVersion\":7");
     }
 
     @Test
@@ -112,6 +114,36 @@ class HttpRagGatewayTest {
     }
 
     @Test
+    void mapsModelConflictToSafeActionableMessage() {
+        handler.set(exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            respond(exchange, 422, "{\"code\":\"EMBEDDING_MODEL_CONFLICT\","
+                    + "\"message\":\"internal details must not leak\"}");
+        });
+
+        assertThatThrownBy(() -> gateway().index(command()))
+                .isInstanceOfSatisfying(RagServiceException.class, exception -> {
+                    assertThat(exception.getSafeMessage()).contains("模型配置不一致");
+                    assertThat(exception.getSafeMessage()).doesNotContain("internal details");
+                    assertThat(exception.isRetryable()).isFalse();
+                });
+    }
+
+    @Test
+    void rejectsReadyResultWithoutRealChunksOrVectorDimension() {
+        handler.set(exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            respond(exchange, 200, "{\"documentId\":\"" + documentId + "\",\"status\":\"READY\","
+                    + "\"chunkCount\":0,\"embeddingModel\":\"hashing-local-v1\","
+                    + "\"vectorDimension\":0}");
+        });
+
+        assertThatThrownBy(() -> gateway().index(command()))
+                .isInstanceOfSatisfying(RagServiceException.class, exception ->
+                        assertThat(exception.getSafeMessage()).contains("无效的建库结果"));
+    }
+
+    @Test
     void deleteUsesSameIdempotentRetryContract() {
         AtomicInteger calls = new AtomicInteger();
         handler.set(exchange -> {
@@ -132,7 +164,7 @@ class HttpRagGatewayTest {
 
     private RagIndexCommand command() {
         return new RagIndexCommand(UUID.randomUUID(), documentId, "/internal/chapter.pdf", "chapter.pdf",
-                "a".repeat(64), "m2-contract-stub");
+                "a".repeat(64), "hashing-local-v1", 7);
     }
 
     private static void respond(HttpExchange exchange, int status, String body) throws IOException {
