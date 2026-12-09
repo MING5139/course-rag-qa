@@ -113,9 +113,11 @@ $env:RAG_INTERNAL_SERVICE_TOKEN = 'local-rag-internal-token-change-me'
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-默认 `RAG_EMBEDDING_PROVIDER=hashing`、`EMBEDDING_MODEL=hashing-local-v1`、`EMBEDDING_DIMENSION=64`，用于无外部依赖的功能联调，**不具备语义检索能力**。使用真实模型时在 `rag-service/.env` 或进程环境中设置 `RAG_EMBEDDING_PROVIDER=openai`、`EMBEDDING_API_BASE`（例如 `https://provider.example/v1`）、`EMBEDDING_API_KEY`、`EMBEDDING_MODEL` 和该模型真实的 `EMBEDDING_DIMENSION`。后端 `EMBEDDING_MODEL` 必须与 RAG 完全一致；同课程禁止混用不同模型或维度，更换配置前需清理该课程旧资料索引并完整重建。密钥不得提交到 Git。
+默认 `RAG_EMBEDDING_PROVIDER=hashing`、`EMBEDDING_MODEL=hashing-local-v1`、`EMBEDDING_DIMENSION=64`，用于无外部依赖的功能联调，**不具备语义检索能力**。使用真实模型时在 `rag-service/.env` 或进程环境中设置 `RAG_EMBEDDING_PROVIDER=openai`、`EMBEDDING_API_BASE`、`EMBEDDING_API_KEY`、`EMBEDDING_MODEL` 和该模型真实的 `EMBEDDING_DIMENSION`。请求默认每 16 条分段一批，429、5xx 和网络超时采用有限次数及指数退避重试，可通过 `EMBEDDING_BATCH_SIZE`、`EMBEDDING_MAX_ATTEMPTS` 和 `EMBEDDING_RETRY_BACKOFF_SECONDS` 调整。后端 `EMBEDDING_MODEL` 必须与 RAG 完全一致；同课程禁止混用不同模型或维度，更换配置前需清理该课程旧资料索引并完整重建。密钥不得提交到 Git。
 
-后端和 RAG 服务的内部凭证必须一致，且不得复用浏览器 JWT。默认内部凭证只适用于本机开发；共享或部署环境必须覆盖。
+本机已在被 Git 忽略的 `rag-service/.env` 配置阿里云百炼 OpenAI 兼容地址和 `qwen3.7-text-embedding`，实际验证维度为 256；`backend/.env` 保存一致的非敏感模型名。2026-12-09 已通过 17 条输入的真实跨批次调用，以及 PDF、DOCX、PPTX 建库、重建、删除和重启持久化冒烟。该模型不接受 64 维；其他机器应重新填写自己的密钥，不要复制本机密钥。
+
+后端和 RAG 服务的内部凭证必须一致，且不得复用浏览器 JWT。默认内部凭证只适用于本机开发；共享或部署环境必须覆盖。后端和 RAG 在 non-local/test 环境检测到空凭证或公开默认凭证时会拒绝启动。
 
 **前端：**
 
@@ -135,12 +137,13 @@ pnpm dev
 
 ## 配置文件
 
-- 根目录 `.env.example`：PostgreSQL、Spring Boot、JWT 和本地初始化账号配置示例。
+- 根目录 `.env.example`：PostgreSQL、Docker Compose 及可复制的 Spring Boot 配置示例。
+- `backend/.env.example`：后端模型配置示例；从 `backend` 目录启动时会自动读取同目录 `.env`。
 - `frontend/.env.example`：前端 API 地址示例。
 - `rag-service/.env.example`：RAG 数据库及模型配置示例。
 - `docs/API_CONTRACT.md`：M1–M3 已实现的认证、课程、资料和真实内部建库契约，以及后续问答接口约定。
 
-需要覆盖默认值时设置对应环境变量；Docker Compose 可读取根目录 `.env`，Spring Boot 和前端运行所需变量应在各自终端或进程环境中配置。真实模型密钥只能放在本地 `.env`，该文件已被 Git 忽略。
+需要覆盖默认值时设置对应环境变量；Docker Compose 可读取根目录 `.env`。从 `backend` 目录启动时 Spring Boot 会读取 `backend/.env`，进程环境变量仍可覆盖；前端变量在各自终端或进程环境中配置。真实模型密钥只能放在本地 `.env`，该文件已被 Git 忽略。
 
 ## 完整验证
 

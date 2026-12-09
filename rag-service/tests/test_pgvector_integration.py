@@ -121,7 +121,7 @@ def test_vector_replace_is_idempotent_versioned_and_delete_removes_results(
     assert result.chunk_count == 2
     assert repository.count_chunks(document_id) == 2
     assert repository.find_idempotent(original_job, "test-model-v1", 4).idempotent_replay
-    assert repository.search(course_id, [1.0, 0.0, 0.0, 0.0], "test-model-v1", 4)[0][
+    assert repository.search(course_id, [1.0, 0.0, 0.0, 0.0], "test-model-v1", 4, [document_id])[0][
         "content"
     ] == "Processes manage execution."
 
@@ -142,7 +142,9 @@ def test_vector_replace_is_idempotent_versioned_and_delete_removes_results(
 
     assert repository.delete(document_id) == 1
     assert repository.delete(document_id) == 0
-    assert repository.search(course_id, [1.0, 0.0, 0.0, 0.0], "test-model-v1", 4) == []
+    assert repository.search(
+        course_id, [1.0, 0.0, 0.0, 0.0], "test-model-v1", 4, [document_id]
+    ) == []
 
 
 def test_course_model_conflict_and_failed_replace_preserve_existing_index(
@@ -174,3 +176,9 @@ def test_course_model_conflict_and_failed_replace_preserve_existing_index(
     assert repository.count_chunks(first_document) == 1
     persisted = repository.fetch_chunks(first_document)
     assert persisted[0]["content"] == "Original index remains available."
+    query = [1.0, 0.0, 0.0, 0.0]
+    assert repository.search(course_id, query, "test-model-v1", 4, []) == []
+    assert repository.search(course_id, query, "test-model-v1", 4, [uuid.uuid4()]) == []
+    assert repository.search(course_id, query, "test-model-v1", 4, [first_document])[0][
+        "documentId"
+    ] == str(first_document)

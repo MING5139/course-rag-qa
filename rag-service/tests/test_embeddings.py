@@ -86,6 +86,7 @@ def test_openai_compatible_provider_retries_timeout_with_finite_limit() -> None:
         embedding_model="embedding-test",
         embedding_dimension=3,
         embedding_max_attempts=3,
+        embedding_retry_backoff_seconds=0,
     )
     provider = OpenAICompatibleEmbeddingProvider(settings, httpx.MockTransport(handler))
 
@@ -95,3 +96,60 @@ def test_openai_compatible_provider_retries_timeout_with_finite_limit() -> None:
     assert error.value.status_code == 504
     assert error.value.code == "EMBEDDING_UPSTREAM_ERROR"
     assert calls == 3
+
+
+def test_openai_compatible_provider_batches_requests_and_preserves_order() -> None:
+    batch_sizes = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        batch_sizes.append(len(body["input"]))
+        return httpx.Response(200, json={"data": [
+            {"index": index, "embedding": [float(text), 0.0]}
+            for index, text in enumerate(body["input"])
+        ]})
+
+    settings = Settings(
+        embedding_api_base="https://provider.example/v1",
+        embedding_api_key="test-key",
+        embedding_dimension=2,
+        embedding_batch_size=2,
+        embedding_retry_backoff_seconds=0,
+    )
+
+    vectors = OpenAICompatibleEmbeddingProvider(settings, httpx.MockTransport(handler)).embed(
+        ["0", "1", "2", "3", "4"]
+    )
+
+    assert batch_sizes == [2, 2, 1]
+    assert vectors == [[float(index), 0.0] for index in range(5)]
+
+
+def test_openai_compatible_provider_retries_rate_limit_with_exponential_backoff(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = 0
+    sleeps = []
+    monkeypatch.setattr("app.embeddings.time.sleep", sleeps.append)
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls < 3:
+            return httpx.Response(429, json={"error": "rate limited"})
+        return httpx.Response(200, json={"data": [{"index": 0, "embedding": [0.1, 0.2]}]})
+
+    settings = Settings(
+        embedding_api_base="https://provider.example/v1",
+        embedding_api_key="test-key",
+        embedding_dimension=2,
+        embedding_max_attempts=3,
+        embedding_retry_backoff_seconds=0.5,
+    )
+
+    provider = OpenAICompatibleEmbeddingProvider(settings, httpx.MockTransport(handler))
+    vectors = provider.embed(["text"])
+
+    assert vectors == [[0.1, 0.2]]
+    assert calls == 3
+    assert sleeps == [0.5, 1.0]

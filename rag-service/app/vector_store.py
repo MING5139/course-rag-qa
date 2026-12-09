@@ -146,8 +146,11 @@ class VectorIndexRepository:
         query_vector: list[float],
         model: str,
         dimension: int,
+        ready_document_ids: list[uuid.UUID],
         limit: int = 5,
     ) -> list[dict[str, Any]]:
+        if not ready_document_ids:
+            return []
         vector = self._vector_literal(query_vector)
         with psycopg.connect(psycopg_dsn(self.database_url)) as connection:
             rows = connection.execute(
@@ -155,10 +158,11 @@ class VectorIndexRepository:
                 SELECT chunk_id, document_id, content, source_location
                 FROM rag.document_chunks
                 WHERE course_id = %s AND embedding_model = %s AND vector_dimension = %s
+                  AND document_id = ANY(%s)
                 ORDER BY embedding <=> %s::vector
                 LIMIT %s
                 """,
-                (course_id, model, dimension, vector, max(1, min(limit, 20))),
+                (course_id, model, dimension, ready_document_ids, vector, max(1, min(limit, 20))),
             ).fetchall()
         return [
             {

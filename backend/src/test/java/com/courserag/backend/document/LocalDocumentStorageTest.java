@@ -1,6 +1,11 @@
 package com.courserag.backend.document;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.courserag.backend.common.api.ApiException;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockMultipartFile;
 
@@ -52,5 +57,33 @@ class LocalDocumentStorageTest {
         assertThatThrownBy(() -> storage.resolve("../outside.pdf"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("越界");
+    }
+
+    @Test
+    void logsOriginalIOExceptionWhenStorageFails() throws Exception {
+        Path invalidRoot = Files.createFile(temporaryDirectory.resolve("not-a-directory"));
+        DocumentProperties properties = new DocumentProperties();
+        properties.setStorageRoot(invalidRoot);
+        LocalDocumentStorage storage = new LocalDocumentStorage(properties);
+        UUID courseId = UUID.randomUUID();
+        UUID documentId = UUID.randomUUID();
+        Logger logger = (Logger) LoggerFactory.getLogger(LocalDocumentStorage.class);
+        ListAppender<ILoggingEvent> events = new ListAppender<>();
+        events.start();
+        logger.addAppender(events);
+
+        try {
+            assertThatThrownBy(() -> storage.store(courseId, documentId, "pdf",
+                    new MockMultipartFile("file", "test.pdf", "application/pdf", new byte[]{1})))
+                    .isInstanceOf(ApiException.class);
+        } finally {
+            logger.detachAppender(events);
+            events.stop();
+        }
+
+        assertThat(events.list).anySatisfy(event -> {
+            assertThat(event.getFormattedMessage()).contains(courseId.toString(), documentId.toString());
+            assertThat(event.getThrowableProxy()).isNotNull();
+        });
     }
 }

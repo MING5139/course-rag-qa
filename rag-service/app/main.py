@@ -1,6 +1,7 @@
-import os
+import logging
 import secrets
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -15,10 +16,20 @@ from app.indexing import IndexingService, IndexJob
 from app.settings import get_settings
 from app.vector_store import VectorIndexRepository
 
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def validate_settings_on_startup(_: FastAPI):
+    get_settings()
+    yield
+
+
 app = FastAPI(
     title="Course RAG QA - RAG Service",
     version="0.3.0",
     description="Internal service for document parsing, vector indexing and grounded course QA.",
+    lifespan=validate_settings_on_startup,
 )
 
 
@@ -53,7 +64,7 @@ class IndexResponse(ApiModel):
 def require_internal_service_token(
     token: Annotated[str | None, Header(alias="X-Internal-Service-Token")] = None,
 ) -> None:
-    expected = os.getenv("RAG_INTERNAL_SERVICE_TOKEN", "local-rag-internal-token-change-me")
+    expected = get_settings().rag_internal_service_token
     if not token or not secrets.compare_digest(token, expected):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -68,6 +79,14 @@ def get_indexing_service() -> IndexingService:
 
 @app.exception_handler(ServiceError)
 async def service_error_handler(_request: Request, exception: ServiceError) -> JSONResponse:
+    if exception.status_code >= 500:
+        logged_exception = exception.cause or exception
+        logger.error(
+            "RAG operation failed: code=%s stage=%s",
+            exception.code,
+            exception.stage,
+            exc_info=(type(logged_exception), logged_exception, logged_exception.__traceback__),
+        )
     return JSONResponse(
         status_code=exception.status_code,
         content={

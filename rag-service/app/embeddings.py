@@ -1,6 +1,7 @@
 import hashlib
 import math
 import re
+import time
 from typing import Protocol
 
 import httpx
@@ -75,8 +76,15 @@ class OpenAICompatibleEmbeddingProvider:
     def embed(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), self._settings.embedding_batch_size):
+            batch = texts[start:start + self._settings.embedding_batch_size]
+            vectors.extend(self._embed_batch(batch))
+        return vectors
+
+    def _embed_batch(self, texts: list[str]) -> list[list[float]]:
         last_error = None
-        for _attempt in range(self._settings.embedding_max_attempts):
+        for attempt in range(self._settings.embedding_max_attempts):
             try:
                 return self._request(texts)
             except EmbeddingConfigurationError:
@@ -84,7 +92,11 @@ class OpenAICompatibleEmbeddingProvider:
             except (httpx.TimeoutException, httpx.NetworkError) as exception:
                 last_error = EmbeddingUpstreamError("Embedding 服务连接或响应超时", 504, exception)
             except httpx.HTTPStatusError as exception:
-                if exception.response.status_code >= 500:
+                if exception.response.status_code == 429:
+                    last_error = EmbeddingUpstreamError(
+                        "Embedding 服务触发限流，请稍后重试", 503, exception
+                    )
+                elif exception.response.status_code >= 500:
                     last_error = EmbeddingUpstreamError("Embedding 服务暂时不可用", 502, exception)
                 else:
                     raise EmbeddingConfigurationError(
@@ -92,6 +104,8 @@ class OpenAICompatibleEmbeddingProvider:
                     ) from exception
             except (ValueError, KeyError, TypeError) as exception:
                 last_error = EmbeddingUpstreamError("Embedding 服务返回了无效响应", 502, exception)
+            if attempt + 1 < self._settings.embedding_max_attempts:
+                time.sleep(self._settings.embedding_retry_backoff_seconds * (2 ** attempt))
         raise last_error or EmbeddingUpstreamError("Embedding 服务调用失败")
 
     def _request(self, texts: list[str]) -> list[list[float]]:

@@ -28,7 +28,7 @@ export async function listDocuments(courseId: string): Promise<CourseDocument[]>
 export async function uploadDocument(courseId: string, file: File): Promise<CourseDocument> {
   const body = new FormData()
   body.append('file', file)
-  const { data } = await api.post<CourseDocument>(`/courses/${courseId}/documents`, body)
+  const { data } = await api.post<CourseDocument>(`/courses/${courseId}/documents`, body, { timeout: 0 })
   return data
 }
 

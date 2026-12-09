@@ -1,6 +1,8 @@
 package com.courserag.backend.document;
 
 import com.courserag.backend.common.api.ApiException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -18,6 +20,8 @@ import java.util.UUID;
 
 @Component
 public class LocalDocumentStorage implements DocumentStorage {
+    private static final Logger log = LoggerFactory.getLogger(LocalDocumentStorage.class);
+
     private final Path root;
 
     public LocalDocumentStorage(DocumentProperties properties) {
@@ -44,6 +48,7 @@ public class LocalDocumentStorage implements DocumentStorage {
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("JDK 不支持 SHA-256", exception);
         } catch (IOException exception) {
+            log.error("Document storage failed: courseId={}, documentId={}", courseId, documentId, exception);
             deleteQuietly(temporary);
             deleteQuietly(target);
             throw ApiException.internal("FILE_STORAGE_ERROR", "资料保存失败，请稍后重试");
@@ -55,6 +60,7 @@ public class LocalDocumentStorage implements DocumentStorage {
         try {
             Files.deleteIfExists(safeResolve(storagePath));
         } catch (IOException exception) {
+            log.error("Document file deletion failed", exception);
             throw ApiException.internal("FILE_DELETE_FAILED", "原始文件清理失败，请重试删除");
         }
     }
