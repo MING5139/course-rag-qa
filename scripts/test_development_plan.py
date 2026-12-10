@@ -82,6 +82,14 @@ class DevelopmentPlanTest(unittest.TestCase):
         self.assertIn('删除后最近邻检索为空', m3_section)
         self.assertIn('未以哈希向量冒充', m3_section)
         self.assertNotIn('- [ ]', m3_section)
+    def test_m4_is_complete_with_grounded_real_model_acceptance(self):
+        m4_section = PLAN.split('### M4：', maxsplit=1)[1].split('### M5：', maxsplit=1)[0]
+        self.assertIn('**状态：已完成', m4_section)
+        self.assertIn('READY 资料白名单', m4_section)
+        self.assertIn('glm-5.4', m4_section)
+        self.assertIn('引用 JSONB 快照', m4_section)
+        self.assertIn('联调数据已清理', m4_section)
+        self.assertNotIn('- [ ]', m4_section)
 
 
 if __name__ == '__main__':

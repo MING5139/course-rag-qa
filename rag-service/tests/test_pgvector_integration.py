@@ -121,9 +121,12 @@ def test_vector_replace_is_idempotent_versioned_and_delete_removes_results(
     assert result.chunk_count == 2
     assert repository.count_chunks(document_id) == 2
     assert repository.find_idempotent(original_job, "test-model-v1", 4).idempotent_replay
-    assert repository.search(course_id, [1.0, 0.0, 0.0, 0.0], "test-model-v1", 4, [document_id])[0][
-        "content"
-    ] == "Processes manage execution."
+    first_match = repository.search(
+        course_id, [1.0, 0.0, 0.0, 0.0], "test-model-v1", 4, [document_id]
+    )[0]
+    assert first_match["originalText"] == "Processes manage execution."
+    assert first_match["documentName"] == "chapter.pdf"
+    assert first_match["distance"] == 0
 
     with pytest.raises(ModelConflictError):
         repository.find_idempotent(job(document_id, course_id, content="b"), "test-model-v1", 4)

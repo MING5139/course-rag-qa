@@ -4,6 +4,7 @@ import AppLayout from '../components/AppLayout.vue'
 import LoginView from '../views/LoginView.vue'
 import CourseManagementView from '../views/CourseManagementView.vue'
 import CourseDocumentsView from '../views/CourseDocumentsView.vue'
+import QaWorkspaceView from '../views/QaWorkspaceView.vue'
 import { useAuthStore } from '../stores/auth'
 
 export function createAppRouter(history: RouterHistory = createWebHistory()): Router {
@@ -27,6 +28,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
         meta: { requiresAuth: true, role: 'STUDENT' },
         children: [
           { path: 'courses', name: 'student-courses', component: CourseManagementView, meta: { title: '课程列表' } },
+          { path: 'qa', name: 'student-qa', component: QaWorkspaceView, meta: { title: '智能问答' } },
         ],
       },
       { path: '/:pathMatch(.*)*', redirect: '/' },

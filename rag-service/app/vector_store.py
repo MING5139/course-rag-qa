@@ -152,24 +152,39 @@ class VectorIndexRepository:
         if not ready_document_ids:
             return []
         vector = self._vector_literal(query_vector)
-        with psycopg.connect(psycopg_dsn(self.database_url)) as connection:
-            rows = connection.execute(
-                """
-                SELECT chunk_id, document_id, content, source_location
-                FROM rag.document_chunks
-                WHERE course_id = %s AND embedding_model = %s AND vector_dimension = %s
-                  AND document_id = ANY(%s)
-                ORDER BY embedding <=> %s::vector
-                LIMIT %s
-                """,
-                (course_id, model, dimension, ready_document_ids, vector, max(1, min(limit, 20))),
-            ).fetchall()
+        try:
+            with psycopg.connect(psycopg_dsn(self.database_url)) as connection:
+                rows = connection.execute(
+                    """
+                    SELECT chunk_id, document_id, document_name, original_text, source_location,
+                           embedding <=> %s::vector AS distance
+                    FROM rag.document_chunks
+                    WHERE course_id = %s AND embedding_model = %s AND vector_dimension = %s
+                      AND document_id = ANY(%s)
+                    ORDER BY embedding <=> %s::vector
+                    LIMIT %s
+                    """,
+                    (
+                        vector, course_id, model, dimension, ready_document_ids,
+                        vector, max(1, min(limit, 20)),
+                    ),
+                ).fetchall()
+        except psycopg.Error as exception:
+            raise ServiceError(
+                503,
+                "RETRIEVAL_STORAGE_ERROR",
+                "课程资料检索暂时不可用，请稍后重试",
+                "RETRIEVING",
+                exception,
+            ) from exception
         return [
             {
                 "chunkId": str(row[0]),
                 "documentId": str(row[1]),
-                "content": row[2],
-                "sourceLocation": row[3],
+                "documentName": row[2],
+                "originalText": row[3],
+                "sourceLocation": row[4],
+                "distance": float(row[5]),
             }
             for row in rows
         ]

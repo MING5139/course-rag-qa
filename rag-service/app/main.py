@@ -8,11 +8,12 @@ from typing import Annotated, Literal
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
 from app.errors import DocumentContentError, ServiceError
 from app.indexing import IndexingService, IndexJob
+from app.qa import QaService, create_qa_service
 from app.settings import get_settings
 from app.vector_store import VectorIndexRepository
 
@@ -61,6 +62,50 @@ class IndexResponse(ApiModel):
     vector_dimension: int
 
 
+class QaHistoryMessage(ApiModel):
+    role: Literal["USER", "ASSISTANT"]
+    content: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("content")
+    @classmethod
+    def strip_content(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("内容不能为空")
+        return stripped
+
+
+class QaRequest(ApiModel):
+    course_id: uuid.UUID
+    question: str = Field(min_length=1, max_length=4000)
+    history: list[QaHistoryMessage] = Field(default_factory=list, max_length=20)
+    ready_document_ids: list[uuid.UUID] = Field(max_length=50)
+
+    @field_validator("question")
+    @classmethod
+    def strip_question(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("问题不能为空")
+        return stripped
+
+
+class CitationResponse(ApiModel):
+    number: int = Field(ge=1)
+    chunk_id: uuid.UUID
+    document_id: uuid.UUID
+    document_name: str
+    location: str
+    excerpt: str
+
+
+class QaResponse(ApiModel):
+    answer: str
+    refusal: bool
+    model: str
+    citations: list[CitationResponse]
+
+
 def require_internal_service_token(
     token: Annotated[str | None, Header(alias="X-Internal-Service-Token")] = None,
 ) -> None:
@@ -75,6 +120,10 @@ def require_internal_service_token(
 def get_indexing_service() -> IndexingService:
     settings = get_settings()
     return IndexingService(settings, VectorIndexRepository(settings.rag_database_url))
+
+
+def get_qa_service() -> QaService:
+    return create_qa_service(get_settings())
 
 
 @app.exception_handler(ServiceError)
@@ -152,6 +201,25 @@ def index_document(
         embedding_model=result.embedding_model,
         vector_dimension=result.vector_dimension,
     )
+
+
+@app.post(
+    "/internal/qa",
+    response_model=QaResponse,
+    dependencies=[Depends(require_internal_service_token)],
+    tags=["course QA"],
+)
+def answer_question(
+    request: QaRequest,
+    service: Annotated[QaService, Depends(get_qa_service)],
+) -> QaResponse:
+    result = service.answer(
+        request.course_id,
+        request.question,
+        [item.model_dump() for item in request.history],
+        request.ready_document_ids,
+    )
+    return QaResponse(**result)
 
 
 @app.delete(

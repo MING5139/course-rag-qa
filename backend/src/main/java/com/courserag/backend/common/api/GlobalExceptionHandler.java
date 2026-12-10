@@ -1,5 +1,6 @@
 package com.courserag.backend.common.api;
 
+import com.courserag.backend.rag.RagServiceException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -85,6 +86,17 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<ApiErrorResponse> handleDataConflict(HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, "RESOURCE_CONFLICT", "数据与现有记录冲突或仍被其他数据关联", request, null);
+    }
+
+    @ExceptionHandler(RagServiceException.class)
+    ResponseEntity<ApiErrorResponse> handleRagService(
+            RagServiceException exception,
+            HttpServletRequest request
+    ) {
+        log.error("RAG request failed at {}: {}", request.getRequestURI(), exception.getSafeMessage(), exception);
+        HttpStatus status = exception.isTimeout() ? HttpStatus.GATEWAY_TIMEOUT : HttpStatus.BAD_GATEWAY;
+        String code = exception.isTimeout() ? "UPSTREAM_TIMEOUT" : "UPSTREAM_SERVICE_ERROR";
+        return respond(status, code, exception.getSafeMessage(), request, null);
     }
 
     @ExceptionHandler(Exception.class)

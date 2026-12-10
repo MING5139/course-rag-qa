@@ -28,6 +28,16 @@ class Settings(BaseSettings):
     embedding_max_attempts: int = Field(default=3, ge=1, le=5)
     embedding_batch_size: int = Field(default=16, ge=1, le=64)
     embedding_retry_backoff_seconds: float = Field(default=0.5, ge=0, le=10)
+    llm_api_base: str = ""
+    llm_api_key: str = ""
+    llm_model: str = "glm-5.4"
+    llm_timeout_seconds: float = Field(default=60, gt=0, le=300)
+    llm_max_attempts: int = Field(default=3, ge=1, le=5)
+    llm_retry_backoff_seconds: float = Field(default=0.5, ge=0, le=10)
+    qa_top_k: int = Field(default=6, ge=1, le=20)
+    qa_min_similarity: float = Field(default=0.35, ge=-1, le=1)
+    qa_max_context_chars: int = Field(default=6000, ge=500, le=50000)
+    qa_history_messages: int = Field(default=8, ge=0, le=20)
     chunk_size_chars: int = Field(default=600, ge=100, le=2000)
     chunk_overlap_chars: int = Field(default=100, ge=0, le=500)
     chunk_min_chars: int = Field(default=20, ge=1, le=500)

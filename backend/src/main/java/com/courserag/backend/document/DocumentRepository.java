@@ -14,6 +14,8 @@ import java.util.UUID;
 public interface DocumentRepository extends JpaRepository<Document, UUID> {
     List<Document> findByCourseIdOrderByCreatedAtDesc(UUID courseId);
 
+    List<Document> findByCourseIdAndStatusOrderByCreatedAtAsc(UUID courseId, DocumentStatus status);
+
     long countByCourseId(UUID courseId);
 
     long countByCourseIdAndStatus(UUID courseId, DocumentStatus status);

@@ -2,7 +2,7 @@
 
 本仓库采用 Vue 3、Spring Boot 和 Python FastAPI 三个应用，并使用 PostgreSQL 16 + pgvector 保存业务数据与向量索引。
 
-**当前进度：M1、M2、M3 已完成。** 已支持真实登录、课程管理、PDF/DOCX/PPTX 上传、真实解析与结构化分段、可配置 Embedding、PostgreSQL/pgvector 向量索引、状态轮询、幂等重建与删除。M4 的课程问答、引用与拒答尚未开放。
+**当前进度：M1、M2、M3、M4 已完成。** 已支持真实登录、课程管理、PDF/DOCX/PPTX 上传、真实解析与结构化分段、可配置 Embedding、PostgreSQL/pgvector 向量索引，以及基于 READY 资料的 `glm-5.4` 课程问答、连续追问、引用原文、依据不足拒答和历史恢复。M5 的答案反馈尚未开放。
 
 ## 本机已验证工具链
 
@@ -104,7 +104,7 @@ mvn spring-boot:run "-Dspring-boot.run.profiles=local"
 
 不使用 `local` profile 启动时不会自动创建账号，但仍需配置至少 32 字节的 `JWT_SECRET`。JWT 默认有效期为 2 小时，可用 `JWT_EXPIRATION` 调整。资料默认保存到后端工作目录的 `storage/uploads`，可用 `DOCUMENT_STORAGE_ROOT` 指定其他位置；生产环境建议使用绝对路径并持久化该目录。
 
-**RAG 服务（M3 真实解析与 pgvector 建库）：**
+**RAG 服务（M3 建库 + M4 课程问答）：**
 
 ```powershell
 cd rag-service
@@ -114,6 +114,8 @@ $env:RAG_INTERNAL_SERVICE_TOKEN = 'local-rag-internal-token-change-me'
 ```
 
 默认 `RAG_EMBEDDING_PROVIDER=hashing`、`EMBEDDING_MODEL=hashing-local-v1`、`EMBEDDING_DIMENSION=64`，用于无外部依赖的功能联调，**不具备语义检索能力**。使用真实模型时在 `rag-service/.env` 或进程环境中设置 `RAG_EMBEDDING_PROVIDER=openai`、`EMBEDDING_API_BASE`、`EMBEDDING_API_KEY`、`EMBEDDING_MODEL` 和该模型真实的 `EMBEDDING_DIMENSION`。请求默认每 16 条分段一批，429、5xx 和网络超时采用有限次数及指数退避重试，可通过 `EMBEDDING_BATCH_SIZE`、`EMBEDDING_MAX_ATTEMPTS` 和 `EMBEDDING_RETRY_BACKOFF_SECONDS` 调整。后端 `EMBEDDING_MODEL` 必须与 RAG 完全一致；同课程禁止混用不同模型或维度，更换配置前需清理该课程旧资料索引并完整重建。密钥不得提交到 Git。
+
+M4 问答还需要在 `rag-service/.env` 配置 `LLM_API_BASE`、`LLM_API_KEY` 和 `LLM_MODEL`。本机使用智谱 Z.AI 通用 OpenAI 兼容地址 `https://api.z.ai/api/paas/v4` 和 `glm-5.4`，密钥仅保存在被 Git 忽略的本地文件中。`LLM_TIMEOUT_SECONDS`、`LLM_MAX_ATTEMPTS`、`LLM_RETRY_BACKOFF_SECONDS` 控制调用上限和有限退避；`QA_TOP_K`、`QA_MIN_SIMILARITY`、`QA_MAX_CONTEXT_CHARS`、`QA_HISTORY_MESSAGES` 控制检索与上下文。没有 READY 资料或证据不足时直接统一拒答，不调用模型补写。
 
 本机已在被 Git 忽略的 `rag-service/.env` 配置阿里云百炼 OpenAI 兼容地址和 `qwen3.7-text-embedding`，实际验证维度为 256；`backend/.env` 保存一致的非敏感模型名。2026-12-09 已通过 17 条输入的真实跨批次调用，以及 PDF、DOCX、PPTX 建库、重建、删除和重启持久化冒烟。该模型不接受 64 维；其他机器应重新填写自己的密钥，不要复制本机密钥。
 
@@ -141,7 +143,7 @@ pnpm dev
 - `backend/.env.example`：后端模型配置示例；从 `backend` 目录启动时会自动读取同目录 `.env`。
 - `frontend/.env.example`：前端 API 地址示例。
 - `rag-service/.env.example`：RAG 数据库及模型配置示例。
-- `docs/API_CONTRACT.md`：M1–M3 已实现的认证、课程、资料和真实内部建库契约，以及后续问答接口约定。
+- `docs/API_CONTRACT.md`：M1–M4 已实现的认证、课程、资料、建库、会话、问答、引用与拒答契约；答案反馈属于 M5。
 
 需要覆盖默认值时设置对应环境变量；Docker Compose 可读取根目录 `.env`。从 `backend` 目录启动时 Spring Boot 会读取 `backend/.env`，进程环境变量仍可覆盖；前端变量在各自终端或进程环境中配置。真实模型密钥只能放在本地 `.env`，该文件已被 Git 忽略。
 
@@ -163,7 +165,7 @@ cd ..
 ./scripts/dev-up.ps1
 ```
 
-当前 M1–M3 已完成：真实认证、角色与资源归属、课程 CRUD、三类文件真实解析与结构化分段、可配置 Embedding、pgvector 事务化索引、处理版本状态机、失败重建、索引/文件/业务记录删除和对应前端页面均已接通。M4 才会开放课程检索问答、引用和拒答。
+当前 M1–M4 已完成：真实认证、角色与资源归属、课程 CRUD、三类文件真实解析与向量建库、READY 白名单检索、真实大模型生成、引用编号校验、统一拒答、会话与 JSONB 引用快照持久化，以及学生问答和历史恢复页面均已接通。M5 将开放答案反馈与教师反馈记录。
 
 ### M2 真实联调冒烟
 
@@ -205,5 +207,18 @@ $env:M3_VERIFY_ONLY = '1'
 ```
 
 `M3_STATE_FILE` 仅保存课程和资料 UUID，不保存 Token、密码或模型密钥。RAG 的 pytest 集成测试也会启动独立临时 pgvector 容器，验证真实迁移、幂等替换、冲突与事务回滚，结束后自动删除容器，不使用业务数据库。
+
+### M4 真实可溯源问答联调
+
+配置真实 Embedding、Z.AI `glm-5.4` 并启动后端和 RAG 后，在项目根目录运行：
+
+```powershell
+$env:M4_TEACHER_PASSWORD = 'TeacherDemo123!'
+$env:M4_STUDENT_PASSWORD = 'StudentDemo123!'
+$env:M4_CLEANUP = '1'
+.\rag-service\.venv\Scripts\python.exe scripts/m4_smoke_test.py
+```
+
+脚本生成并上传真实 PDF，通过浏览器 API 验证正常引用回答、连续追问、资料外拒答、无 READY 资料的跨课程隔离、教师只读与学生提问权限、六条消息和 JSONB 引用快照恢复，以及资料删除后旧引用保留而新提问拒答。`M4_CLEANUP=1` 在成功或失败后清理本次生成的数据；排查故障时可设为 `0` 保留现场。模型名可通过 `M4_LLM_MODEL` 覆盖，脚本不会读取或打印 API Key。
 
 后端测试包含独立 Docker PostgreSQL 迁移验证，会在随机端口启动临时容器并在结束后自动删除，因此执行 `mvn test` 前需要启动 Docker Desktop。

@@ -81,4 +81,17 @@ public class Conversation {
     public String getTitle() {
         return title;
     }
+
+    public Instant getLastQuestionAt() { return lastQuestionAt; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+
+    public void recordQuestion(String question) {
+        Instant now = Instant.now();
+        lastQuestionAt = now;
+        updatedAt = now;
+        if ("新会话".equals(title)) {
+            title = question.length() <= 40 ? question : question.substring(0, 40);
+        }
+    }
 }

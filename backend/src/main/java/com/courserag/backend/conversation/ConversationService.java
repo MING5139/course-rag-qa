@@ -1,0 +1,124 @@
+package com.courserag.backend.conversation;
+
+import com.courserag.backend.auth.AuthenticatedUser;
+import com.courserag.backend.common.api.ApiException;
+import com.courserag.backend.common.security.ResourceAccessService;
+import com.courserag.backend.course.Course;
+import com.courserag.backend.course.CourseRepository;
+import com.courserag.backend.document.Document;
+import com.courserag.backend.document.DocumentRepository;
+import com.courserag.backend.document.DocumentStatus;
+import com.courserag.backend.rag.RagGateway;
+import com.courserag.backend.rag.RagHistoryMessage;
+import com.courserag.backend.rag.RagQaCommand;
+import com.courserag.backend.rag.RagQaResult;
+import com.courserag.backend.user.Role;
+import com.courserag.backend.user.UserAccountRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class ConversationService {
+    private final ConversationRepository conversationRepository;
+    private final MessageRepository messageRepository;
+    private final CourseRepository courseRepository;
+    private final UserAccountRepository userRepository;
+    private final DocumentRepository documentRepository;
+    private final ResourceAccessService resourceAccessService;
+    private final RagGateway ragGateway;
+
+    public ConversationService(
+            ConversationRepository conversationRepository,
+            MessageRepository messageRepository,
+            CourseRepository courseRepository,
+            UserAccountRepository userRepository,
+            DocumentRepository documentRepository,
+            ResourceAccessService resourceAccessService,
+            RagGateway ragGateway
+    ) {
+        this.conversationRepository = conversationRepository;
+        this.messageRepository = messageRepository;
+        this.courseRepository = courseRepository;
+        this.userRepository = userRepository;
+        this.documentRepository = documentRepository;
+        this.resourceAccessService = resourceAccessService;
+        this.ragGateway = ragGateway;
+    }
+
+    @Transactional(readOnly = true)
+    public List<ConversationResponse> list(UUID courseId, AuthenticatedUser user) {
+        if (user.role() == Role.TEACHER) {
+            resourceAccessService.requireManagedCourse(courseId, user);
+        } else {
+            requireStudent(user);
+            requireCourse(courseId);
+        }
+        List<Conversation> conversations = user.role() == Role.TEACHER
+                ? conversationRepository.findByCourseTeacherIdAndCourseIdOrderByLastQuestionAtDescCreatedAtDesc(
+                        user.id(), courseId)
+                : conversationRepository.findByStudentIdAndCourseIdOrderByLastQuestionAtDescCreatedAtDesc(
+                        user.id(), courseId);
+        return conversations.stream().map(ConversationResponse::from).toList();
+    }
+
+    @Transactional
+    public ConversationResponse create(ConversationRequest request, AuthenticatedUser user) {
+        requireStudent(user);
+        Course course = requireCourse(request.courseId());
+        Conversation conversation = new Conversation(
+                userRepository.getReferenceById(user.id()), course, request.normalizedTitle());
+        return ConversationResponse.from(conversationRepository.saveAndFlush(conversation));
+    }
+
+    @Transactional(readOnly = true)
+    public List<MessageResponse> messages(UUID conversationId, AuthenticatedUser user) {
+        resourceAccessService.requireConversationAccess(conversationId, user);
+        return messageRepository.findByConversationIdOrderByCreatedAtAscIdAsc(conversationId)
+                .stream().map(MessageResponse::from).toList();
+    }
+
+    @Transactional
+    public QuestionResponse ask(UUID conversationId, QuestionRequest request, AuthenticatedUser user) {
+        requireStudent(user);
+        Conversation conversation = conversationRepository.findLockedById(conversationId)
+                .orElseThrow(() -> ApiException.notFound("CONVERSATION_NOT_FOUND", "会话不存在"));
+        if (!conversation.getStudent().getId().equals(user.id())) {
+            throw ApiException.forbidden("RESOURCE_ACCESS_DENIED", "不能向其他学生的会话提问");
+        }
+
+        List<Message> history = new ArrayList<>(
+                messageRepository.findTop8ByConversationIdOrderByCreatedAtDescIdDesc(conversationId));
+        Collections.reverse(history);
+        List<RagHistoryMessage> ragHistory = history.stream()
+                .map(message -> new RagHistoryMessage(message.getRole().name(), message.getContent()))
+                .toList();
+        List<UUID> readyDocumentIds = documentRepository
+                .findByCourseIdAndStatusOrderByCreatedAtAsc(conversation.getCourse().getId(), DocumentStatus.READY)
+                .stream().map(Document::getId).toList();
+        String question = request.normalizedContent();
+        Message userMessage = messageRepository.saveAndFlush(Message.user(conversation, question));
+        conversation.recordQuestion(question);
+
+        RagQaResult result = ragGateway.answer(new RagQaCommand(
+                conversation.getCourse().getId(), question, ragHistory, readyDocumentIds));
+        Message assistantMessage = messageRepository.saveAndFlush(Message.assistant(
+                conversation, result.answer(), result.citations(), result.model(), result.refusal()));
+        return new QuestionResponse(MessageResponse.from(userMessage), MessageResponse.from(assistantMessage));
+    }
+
+    private Course requireCourse(UUID courseId) {
+        return courseRepository.findById(courseId)
+                .orElseThrow(() -> ApiException.notFound("COURSE_NOT_FOUND", "课程不存在"));
+    }
+
+    private void requireStudent(AuthenticatedUser user) {
+        if (user.role() != Role.STUDENT) {
+            throw ApiException.forbidden("FORBIDDEN", "只有学生可以创建会话或提问");
+        }
+    }
+}

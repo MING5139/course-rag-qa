@@ -6,4 +6,6 @@ public interface RagGateway {
     RagIndexResult index(RagIndexCommand command);
 
     void deleteIndex(UUID documentId);
+
+    RagQaResult answer(RagQaCommand command);
 }

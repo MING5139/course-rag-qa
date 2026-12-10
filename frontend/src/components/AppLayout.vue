@@ -20,8 +20,7 @@ const navigation = computed<NavigationItem[]>(() => auth.user?.role === 'TEACHER
     ]
   : [
       { label: '我的课程', to: '/student/courses' },
-      { label: '智能问答', milestone: 'M4' },
-      { label: '历史会话', milestone: 'M4' },
+      { label: '智能问答与历史', to: '/student/qa' },
     ])
 
 async function logout(): Promise<void> {

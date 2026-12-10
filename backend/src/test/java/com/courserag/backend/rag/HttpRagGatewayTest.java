@@ -32,6 +32,7 @@ class HttpRagGatewayTest {
         handler = new AtomicReference<>();
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/internal/documents/", exchange -> handler.get().handle(exchange));
+        server.createContext("/internal/qa", exchange -> handler.get().handle(exchange));
         serverExecutor = java.util.concurrent.Executors.newCachedThreadPool();
         server.setExecutor(serverExecutor);
         server.start();
@@ -156,6 +157,62 @@ class HttpRagGatewayTest {
         gateway().deleteIndex(documentId);
 
         assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void answerSendsReadyWhitelistAndDoesNotRetryGeneration() {
+        AtomicInteger calls = new AtomicInteger();
+        AtomicReference<String> requestBody = new AtomicReference<>();
+        handler.set(exchange -> {
+            calls.incrementAndGet();
+            requestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            respond(exchange, 200, "{\"answer\":\"回答 [1]\",\"refusal\":false,\"model\":\"glm-test\","
+                    + "\"citations\":[{\"number\":1,\"chunkId\":\"" + UUID.randomUUID() + "\","
+                    + "\"documentId\":\"" + documentId + "\",\"documentName\":\"chapter.pdf\","
+                    + "\"location\":\"第 1 页\",\"excerpt\":\"真实原文\"}]}");
+        });
+
+        RagQaResult result = gateway().answer(qaCommand());
+
+        assertThat(result.citations()).hasSize(1);
+        assertThat(requestBody.get()).contains("\"readyDocumentIds\":[\"" + documentId + "\"]");
+        assertThat(requestBody.get()).contains("\"role\":\"USER\"");
+        assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void answerRejectsCitationOutsideReadyWhitelist() {
+        handler.set(exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            respond(exchange, 200, "{\"answer\":\"回答 [1]\",\"refusal\":false,\"model\":\"glm-test\","
+                    + "\"citations\":[{\"number\":1,\"chunkId\":\"" + UUID.randomUUID() + "\","
+                    + "\"documentId\":\"" + UUID.randomUUID() + "\",\"documentName\":\"other.pdf\","
+                    + "\"location\":\"第 1 页\",\"excerpt\":\"越界原文\"}]}");
+        });
+
+        assertThatThrownBy(() -> gateway().answer(qaCommand()))
+                .isInstanceOfSatisfying(RagServiceException.class, exception ->
+                        assertThat(exception.getSafeMessage()).contains("越界"));
+    }
+
+    @Test
+    void answerDoesNotRetryServerFailureAtBackendLayer() {
+        AtomicInteger calls = new AtomicInteger();
+        handler.set(exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            calls.incrementAndGet();
+            exchange.sendResponseHeaders(503, -1);
+            exchange.close();
+        });
+
+        assertThatThrownBy(() -> gateway().answer(qaCommand()))
+                .isInstanceOf(RagServiceException.class);
+        assertThat(calls).hasValue(1);
+    }
+
+    private RagQaCommand qaCommand() {
+        return new RagQaCommand(UUID.randomUUID(), "什么是进程？",
+                java.util.List.of(new RagHistoryMessage("USER", "之前的问题")), java.util.List.of(documentId));
     }
 
     private HttpRagGateway gateway() {

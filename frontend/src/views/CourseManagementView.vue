@@ -108,7 +108,7 @@ onMounted(loadCourses)
   <section class="workspace-section">
     <div class="section-heading">
       <div>
-        <p class="eyebrow">M2 · 课程与资料管理</p>
+        <p class="eyebrow">M2–M4 · 课程学习与资料管理</p>
         <h1>{{ isTeacher ? '课程管理' : '课程列表' }}</h1>
         <p>{{ isTeacher ? '维护自己负责的课程，并为每门课程准备可追溯的学习资料。' : '浏览全部可用课程；课程资料由负责教师统一维护。' }}</p>
       </div>
@@ -152,7 +152,7 @@ onMounted(loadCourses)
         </div>
         <h2>{{ course.name }}</h2>
         <p>{{ course.description || '教师尚未填写课程简介。' }}</p>
-        <div v-if="isTeacher" class="course-stats">
+        <div class="course-stats">
           <span>资料 {{ course.documentCount }}</span>
           <span>可用 {{ course.readyDocumentCount }}</span>
         </div>
@@ -170,7 +170,13 @@ onMounted(loadCourses)
             :disabled="deletingId === course.id"
             @click="removeCourse(course)"
           >{{ deletingId === course.id ? '正在删除…' : '删除' }}</button>
-          <span v-else class="muted-label">只读浏览</span>
+          <template v-else>
+            <RouterLink
+              class="primary-button link-button"
+              :to="{ name: 'student-qa', query: { courseId: course.id } }"
+            >进入问答</RouterLink>
+            <span class="muted-label">只读浏览课程资料</span>
+          </template>
         </div>
       </article>
     </div>

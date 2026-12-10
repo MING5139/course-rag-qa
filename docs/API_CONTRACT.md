@@ -1,8 +1,8 @@
-# M1–M2 API 契约
+# M1–M4 API 契约
 
 > 对应技术方案：[TECHNICAL_DESIGN.md](./TECHNICAL_DESIGN.md)
 >
-> 当前已实现：M1 认证、M2 课程与资料接口，以及 M3 真实文档解析、Embedding 和 pgvector 建库/删除接口。后续课程问答接口不应视为已经上线。
+> 当前已实现：M1 认证、M2 课程与资料接口、M3 真实文档解析与 pgvector 建库，以及 M4 会话、可溯源问答、引用和拒答。答案反馈属于 M5，尚未上线。
 
 ## 1. 通用约定
 
@@ -95,7 +95,7 @@
 
 无 Token 返回 `401 AUTHENTICATION_REQUIRED`，无法解析或签名不符返回 `401 INVALID_TOKEN`，过期返回 `401 TOKEN_EXPIRED`。
 
-## 3. 浏览器业务接口（后续里程碑）
+## 3. 浏览器业务接口（M1–M4 分阶段实现）
 
 ### 3.1 课程
 
@@ -140,11 +140,13 @@
 | `POST /conversations/{conversationId}/questions` | 会话所属学生 | 200 问答结果 | 请求 `content`，1～4000 字符；首版非流式 |
 | `POST /messages/{messageId}/feedback` | 可见该消息的学生 | 200 反馈 | 请求 `rating/reason/comment`，同一消息再次提交为更新 |
 
-问答结果包含助手消息和引用快照。引用对象字段为 `chunkId/documentId/documentName/location/excerpt`；`location` 使用页码、幻灯片号或标题/段落定位，不由模型生成。依据不足时助手消息 `refusal=true`、`citations=[]`，HTTP 仍为 200。
+问答成功响应为 `{ "userMessage": {...}, "assistantMessage": {...} }`。消息包含 `id/conversationId/role/content/citations/model/refusal/createdAt`；引用对象字段为 `number/chunkId/documentId/documentName/location/excerpt`，`number` 是系统预分配且与答案 `[n]` 对应的显式编号。`location` 使用页码、幻灯片号或标题/段落定位，原文和位置均来自数据库快照，不由模型生成。依据不足时助手消息 `refusal=true`、`citations=[]`，HTTP 仍为 200。
+
+会话创建和提问仅允许学生；列表中学生仅见本人会话，教师仅见本人课程内会话；消息读取允许会话所属学生或课程负责教师。后端以最近 8 条既有消息作为追问上下文，通过会话行锁串行化同一对话的提问。RAG 异常会回滚本次用户和助手消息，超时返回 504，其余上游问答错误返回 502。
 
 无用评价的 `reason` 为 `INACCURATE`、`NOT_ANSWERED`、`CITATION_MISMATCH` 或 `OTHER`；`comment` 最多 1000 字符。有用评价不填写原因。
 
-## 4. Spring Boot 与 RAG 内部接口（M3 已实现建库；问答属于 M4）
+## 4. Spring Boot 与 RAG 内部接口（M3 建库、M4 问答均已实现）
 
 内部接口使用 `X-Internal-Service-Token: <独立凭证>`，不接收或依赖用户 JWT。业务后端设置连接/读取超时，只对可安全重试的幂等操作执行有限重试。
 
@@ -195,6 +197,9 @@
   "history": [
     {"role": "USER", "content": "之前的问题"},
     {"role": "ASSISTANT", "content": "之前的答案"}
+  ],
+  "readyDocumentIds": [
+    "4563b2f8-3685-4f0c-939d-ffefeaef8aa5"
   ]
 }
 ```
@@ -208,6 +213,7 @@
   "model": "configured-model",
   "citations": [
     {
+      "number": 1,
       "chunkId": "32ab3f9f-c154-4927-bf2a-62ca42ce58cf",
       "documentId": "4563b2f8-3685-4f0c-939d-ffefeaef8aa5",
       "documentName": "第二章_进程与线程.pptx",
@@ -218,7 +224,7 @@
 }
 ```
 
-RAG 服务必须在 SQL 检索时限定 `courseId`，只返回系统绑定的引用。证据不足时 `refusal=true`、`citations=[]`，不调用模型补写。引用校验失败不得返回未经验证的答案。
+RAG 服务必须在 SQL 检索时同时限定 `courseId`、Embedding 模型、维度和 `readyDocumentIds` 白名单；空白名单直接统一拒答，不调用 Embedding 或大模型。有历史时先改写成独立检索问题。检索使用 Top K、相似度阈值、正文去重和上下文长度限制，证据不足时 `refusal=true`、`citations=[]`。答案只可使用系统预分配编号；编号缺失、越界或纠正后仍不合法时降级拒答。引用原文、资料名与位置来自数据库，Spring 再次检查引用课程白名单后才保存。
 
 ## 5. 安全与联调检查
 
@@ -309,3 +315,12 @@ RAG 服务必须在 SQL 检索时限定 `courseId`，只返回系统绑定的引
 | 500 | `FILE_STORAGE_ERROR`、`FILE_DELETE_FAILED` |
 | 502 | `UPSTREAM_SERVICE_ERROR` |
 | 504 | `UPSTREAM_TIMEOUT` |
+
+## 7. M4 已实现问答细则
+
+- 学生首次提问时可由前端自动创建会话；正常响应中的 `userMessage` 和 `assistantMessage` 按顺序追加到当前消息列表。
+- 统一拒答文案为“未在当前课程资料中找到足够依据，请调整问题或联系教师补充资料。”；拒答不携带引用。
+- 引用编号必须使用响应中的显式 `number`，不能在过滤引用后按数组下标重新编号。
+- 历史消息中的引用是 JSONB 快照。资料删除后旧消息仍可查看原引用，但新问答的 READY 白名单不再包含该资料。
+- 内部 LLM 错误码为 `LLM_CONFIGURATION_ERROR`、`LLM_UPSTREAM_ERROR`；密钥、请求正文和上游堆栈不返回浏览器。Spring 对外统一映射为安全的 502/504 响应。
+- 问答为有限上下文同步调用，不使用 SSE；浏览器提问请求取消默认 10 秒超时，由服务端超时和有限重试控制上限。

@@ -13,6 +13,9 @@ def isolate_local_provider_configuration(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("EMBEDDING_DIMENSION", "64")
     monkeypatch.setenv("EMBEDDING_API_BASE", "https://provider.example/v1")
     monkeypatch.setenv("EMBEDDING_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_API_BASE", "https://llm.example/v1")
+    monkeypatch.setenv("LLM_API_KEY", "test-llm-key")
+    monkeypatch.setenv("LLM_MODEL", "glm-5.4")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()

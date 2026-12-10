@@ -51,6 +51,22 @@ class EmbeddingUpstreamError(ServiceError):
         super().__init__(status_code, "EMBEDDING_UPSTREAM_ERROR", message, "EMBEDDING", cause)
 
 
+class LlmConfigurationError(ServiceError):
+    def __init__(self, message: str) -> None:
+        super().__init__(422, "LLM_CONFIGURATION_ERROR", message, "GENERATING")
+
+
+class LlmUpstreamError(ServiceError):
+    def __init__(
+        self,
+        message: str,
+        status_code: int = 502,
+        cause: Exception | None = None,
+        stage: str = "GENERATING",
+    ) -> None:
+        super().__init__(status_code, "LLM_UPSTREAM_ERROR", message, stage, cause)
+
+
 @dataclass(frozen=True)
 class IndexResult:
     chunk_count: int

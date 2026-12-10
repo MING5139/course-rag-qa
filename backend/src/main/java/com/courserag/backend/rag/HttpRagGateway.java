@@ -1,5 +1,6 @@
 package com.courserag.backend.rag;
 
+import com.courserag.backend.conversation.CitationResponse;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatusCode;
@@ -13,6 +14,8 @@ import org.springframework.web.client.RestClientResponseException;
 
 import java.io.InterruptedIOException;
 import java.net.SocketTimeoutException;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -83,6 +86,55 @@ public class HttpRagGateway implements RagGateway {
         });
     }
 
+    @Override
+    public RagQaResult answer(RagQaCommand command) {
+        try {
+            RagQaResult result = client.post()
+                    .uri("/internal/qa")
+                    .header(INTERNAL_TOKEN_HEADER, properties.getInternalServiceToken())
+                    .body(command)
+                    .retrieve()
+                    .body(RagQaResult.class);
+            validateQaResult(command, result);
+            return result;
+        } catch (RestClientResponseException exception) {
+            throw translate(exception);
+        } catch (ResourceAccessException exception) {
+            throw translate(exception);
+        } catch (RestClientException exception) {
+            boolean timeout = hasTimeoutCause(exception);
+            throw new RagServiceException(timeout ? "RAG 问答服务响应超时" : "RAG 服务返回了无法解析的问答响应",
+                    timeout, timeout, exception);
+        }
+    }
+
+    private void validateQaResult(RagQaCommand command, RagQaResult result) {
+        if (result == null || result.answer() == null || result.answer().isBlank()
+                || result.model() == null || result.model().isBlank() || result.citations() == null) {
+            throw new RagServiceException("RAG 服务返回了无效的问答结果", false, false, null);
+        }
+        if (result.refusal()) {
+            if (!result.citations().isEmpty()) {
+                throw new RagServiceException("拒答结果不能携带引用", false, false, null);
+            }
+            return;
+        }
+        if (result.citations().isEmpty()) {
+            throw new RagServiceException("非拒答结果必须包含有效引用", false, false, null);
+        }
+        Set<Integer> citationNumbers = new HashSet<>();
+        for (CitationResponse citation : result.citations()) {
+            if (citation == null || citation.number() <= 0 || citation.chunkId() == null
+                    || citation.documentId() == null || !command.readyDocumentIds().contains(citation.documentId())
+                    || citation.documentName() == null || citation.documentName().isBlank()
+                    || citation.location() == null || citation.location().isBlank()
+                    || citation.excerpt() == null || citation.excerpt().isBlank()
+                    || !citationNumbers.add(citation.number())) {
+                throw new RagServiceException("RAG 返回了越界或无效的引用", false, false, null);
+            }
+        }
+    }
+
     private <T> T withRetries(Supplier<T> action) {
         int attempts = Math.max(1, properties.getMaxAttempts());
         for (int attempt = 1; ; attempt++) {
@@ -124,7 +176,8 @@ public class HttpRagGateway implements RagGateway {
             return switch (code) {
                 case "EMBEDDING_MODEL_CONFLICT" -> "Embedding 模型配置不一致，请检查后端与 RAG 服务配置";
                 case "EMBEDDING_CONFIGURATION_ERROR" -> "Embedding 模型或接口配置不正确，请检查配置后重试";
-                case "VALIDATION_ERROR" -> "RAG 建库请求格式不正确";
+                case "LLM_CONFIGURATION_ERROR" -> "大模型或接口配置不正确，请检查配置后重试";
+                case "VALIDATION_ERROR" -> "RAG 请求格式不正确";
                 case "DOCUMENT_CONTENT_INVALID" -> "文档没有可提取的有效文字或文档结构无效";
                 default -> "文档解析或建库校验未通过，请检查资料与配置";
             };
