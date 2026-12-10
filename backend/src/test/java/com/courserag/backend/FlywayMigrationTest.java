@@ -1,5 +1,7 @@
 package com.courserag.backend;
 
+import com.courserag.backend.conversation.Conversation;
+import com.courserag.backend.conversation.ConversationRepository;
 import com.courserag.backend.user.Role;
 import com.courserag.backend.user.UserAccount;
 import com.courserag.backend.user.UserAccountRepository;
@@ -15,17 +17,25 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(properties = {
         "app.jwt.secret=0123456789abcdef0123456789abcdef-test-only",
@@ -62,6 +72,12 @@ class FlywayMigrationTest {
 
     @Autowired
     private DocumentRepository documentRepository;
+
+    @Autowired
+    private ConversationRepository conversationRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Test
     void migrationsCreateAllBusinessTablesAndCanBeReapplied() {
@@ -112,6 +128,49 @@ class FlywayMigrationTest {
         assertThat(reloaded.getRetryCount()).isEqualTo(1);
         assertThat(reloaded.getProcessingVersion()).isEqualTo(1);
         assertThat(reloaded.getChunkCount()).isNull();
+    }
+
+    @Test
+    void conversationRowLockUsesNowaitForConcurrentQuestions() throws Exception {
+        String suffix = UUID.randomUUID().toString();
+        UserAccount teacher = userRepository.saveAndFlush(new UserAccount(
+                "lock-teacher-" + suffix, "锁测试教师", "$2a$12$test-only-hash", Role.TEACHER));
+        UserAccount student = userRepository.saveAndFlush(new UserAccount(
+                "lock-student-" + suffix, "锁测试学生", "$2a$12$test-only-hash", Role.STUDENT));
+        Course course = courseRepository.saveAndFlush(new Course(teacher, "锁测试课程-" + suffix, ""));
+        Conversation conversation = conversationRepository.saveAndFlush(
+                new Conversation(student, course, "新会话"));
+        UUID conversationId = conversation.getId();
+        TransactionTemplate transactions = new TransactionTemplate(transactionManager);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Future<?> lockHolder = executor.submit(() -> transactions.executeWithoutResult(status -> {
+            conversationRepository.findLockedById(conversationId).orElseThrow();
+            locked.countDown();
+            try {
+                if (!release.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("测试未及时释放会话锁");
+                }
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("会话锁测试被中断", exception);
+            }
+        }));
+
+        try {
+            assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
+            long started = System.nanoTime();
+            assertThatThrownBy(() -> transactions.executeWithoutResult(status ->
+                    conversationRepository.findLockedById(conversationId)))
+                    .isInstanceOf(PessimisticLockingFailureException.class);
+            long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+            assertThat(elapsedMillis).isLessThan(5000);
+        } finally {
+            release.countDown();
+            lockHolder.get(10, TimeUnit.SECONDS);
+            executor.shutdownNow();
+        }
     }
 
     private static final class DockerPostgreSQL implements AutoCloseable {

@@ -22,6 +22,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.dao.PessimisticLockingFailureException;
 
 import java.time.Instant;
 import java.util.List;
@@ -128,6 +129,56 @@ class ConversationServiceTest {
         order.verify(messageRepository).saveAndFlush(any());
         order.verify(ragGateway).answer(any());
         order.verify(messageRepository).saveAndFlush(any());
+    }
+
+    @Test
+    void concurrentQuestionInSameConversationReturnsConflictWithoutCallingRag() {
+        UserAccount student = user(Role.STUDENT);
+        Conversation conversation = conversation(student, course(user(Role.TEACHER)));
+        when(conversationRepository.findLockedById(conversation.getId()))
+                .thenThrow(new PessimisticLockingFailureException("row is locked"));
+
+        assertThatThrownBy(() -> conversationService.ask(
+                conversation.getId(), new QuestionRequest("并发问题"), AuthenticatedUser.from(student)))
+                .isInstanceOfSatisfying(ApiException.class, exception -> {
+                    assertThat(exception.getCode()).isEqualTo("QUESTION_IN_PROGRESS");
+                    assertThat(exception.getStatus().value()).isEqualTo(409);
+                    assertThat(exception.getMessage()).contains("上一个问题仍在回答中");
+                });
+        verify(ragGateway, never()).answer(any());
+        verify(messageRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void historyContentIsLimitedToFourThousandUnicodeCodePoints() {
+        UserAccount student = user(Role.STUDENT);
+        Course course = course(user(Role.TEACHER));
+        Conversation conversation = conversation(student, course);
+        String longAnswer = "a".repeat(3999) + "😀" + "b".repeat(100);
+        Message previous = Message.assistant(conversation, longAnswer, List.of(), "glm-test", false);
+        ReflectionTestUtils.setField(previous, "id", UUID.randomUUID());
+        ReflectionTestUtils.setField(previous, "createdAt", Instant.now().minusSeconds(10));
+        when(conversationRepository.findLockedById(conversation.getId())).thenReturn(Optional.of(conversation));
+        when(messageRepository.findTop8ByConversationIdOrderByCreatedAtDescIdDesc(conversation.getId()))
+                .thenReturn(List.of(previous));
+        when(documentRepository.findByCourseIdAndStatusOrderByCreatedAtAsc(course.getId(), DocumentStatus.READY))
+                .thenReturn(List.of());
+        when(messageRepository.saveAndFlush(any())).thenAnswer(invocation -> {
+            Message message = invocation.getArgument(0);
+            ReflectionTestUtils.setField(message, "id", UUID.randomUUID());
+            ReflectionTestUtils.setField(message, "createdAt", Instant.now());
+            return message;
+        });
+        when(ragGateway.answer(any())).thenReturn(new RagQaResult("依据不足", true, "glm-test", List.of()));
+
+        conversationService.ask(
+                conversation.getId(), new QuestionRequest("后续问题"), AuthenticatedUser.from(student));
+
+        ArgumentCaptor<RagQaCommand> command = ArgumentCaptor.forClass(RagQaCommand.class);
+        verify(ragGateway).answer(command.capture());
+        String content = command.getValue().history().getFirst().content();
+        assertThat(content.codePointCount(0, content.length())).isEqualTo(4000);
+        assertThat(content).isEqualTo("a".repeat(3999) + "😀");
     }
 
     @Test

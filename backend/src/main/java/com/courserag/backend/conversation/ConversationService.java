@@ -14,6 +14,8 @@ import com.courserag.backend.rag.RagQaCommand;
 import com.courserag.backend.rag.RagQaResult;
 import com.courserag.backend.user.Role;
 import com.courserag.backend.user.UserAccountRepository;
+import jakarta.persistence.PessimisticLockException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +26,8 @@ import java.util.UUID;
 
 @Service
 public class ConversationService {
+    private static final int MAX_HISTORY_CONTENT_CODE_POINTS = 4000;
+
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
     private final CourseRepository courseRepository;
@@ -85,8 +89,7 @@ public class ConversationService {
     @Transactional
     public QuestionResponse ask(UUID conversationId, QuestionRequest request, AuthenticatedUser user) {
         requireStudent(user);
-        Conversation conversation = conversationRepository.findLockedById(conversationId)
-                .orElseThrow(() -> ApiException.notFound("CONVERSATION_NOT_FOUND", "会话不存在"));
+        Conversation conversation = lockConversation(conversationId);
         if (!conversation.getStudent().getId().equals(user.id())) {
             throw ApiException.forbidden("RESOURCE_ACCESS_DENIED", "不能向其他学生的会话提问");
         }
@@ -95,7 +98,8 @@ public class ConversationService {
                 messageRepository.findTop8ByConversationIdOrderByCreatedAtDescIdDesc(conversationId));
         Collections.reverse(history);
         List<RagHistoryMessage> ragHistory = history.stream()
-                .map(message -> new RagHistoryMessage(message.getRole().name(), message.getContent()))
+                .map(message -> new RagHistoryMessage(
+                        message.getRole().name(), historyContent(message.getContent())))
                 .toList();
         List<UUID> readyDocumentIds = documentRepository
                 .findByCourseIdAndStatusOrderByCreatedAtAsc(conversation.getCourse().getId(), DocumentStatus.READY)
@@ -109,6 +113,23 @@ public class ConversationService {
         Message assistantMessage = messageRepository.saveAndFlush(Message.assistant(
                 conversation, result.answer(), result.citations(), result.model(), result.refusal()));
         return new QuestionResponse(MessageResponse.from(userMessage), MessageResponse.from(assistantMessage));
+    }
+
+    private Conversation lockConversation(UUID conversationId) {
+        try {
+            return conversationRepository.findLockedById(conversationId)
+                    .orElseThrow(() -> ApiException.notFound("CONVERSATION_NOT_FOUND", "会话不存在"));
+        } catch (PessimisticLockingFailureException | PessimisticLockException exception) {
+            throw ApiException.conflict("QUESTION_IN_PROGRESS", "上一个问题仍在回答中，请稍后再试");
+        }
+    }
+
+    private String historyContent(String content) {
+        int codePointCount = content.codePointCount(0, content.length());
+        if (codePointCount <= MAX_HISTORY_CONTENT_CODE_POINTS) {
+            return content;
+        }
+        return content.substring(0, content.offsetByCodePoints(0, MAX_HISTORY_CONTENT_CODE_POINTS));
     }
 
     private Course requireCourse(UUID courseId) {

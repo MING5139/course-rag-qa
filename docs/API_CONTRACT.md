@@ -142,7 +142,7 @@
 
 问答成功响应为 `{ "userMessage": {...}, "assistantMessage": {...} }`。消息包含 `id/conversationId/role/content/citations/model/refusal/createdAt`；引用对象字段为 `number/chunkId/documentId/documentName/location/excerpt`，`number` 是系统预分配且与答案 `[n]` 对应的显式编号。`location` 使用页码、幻灯片号或标题/段落定位，原文和位置均来自数据库快照，不由模型生成。依据不足时助手消息 `refusal=true`、`citations=[]`，HTTP 仍为 200。
 
-会话创建和提问仅允许学生；列表中学生仅见本人会话，教师仅见本人课程内会话；消息读取允许会话所属学生或课程负责教师。后端以最近 8 条既有消息作为追问上下文，通过会话行锁串行化同一对话的提问。RAG 异常会回滚本次用户和助手消息，超时返回 504，其余上游问答错误返回 502。
+会话创建和提问仅允许学生；列表中学生仅见本人会话，教师仅见本人课程内会话；消息读取允许会话所属学生或课程负责教师。后端以最近 8 条既有消息作为追问上下文，每条历史按 Unicode 码点安全截断到最多 4000 字符。同一对话通过 `FOR UPDATE NOWAIT` 防止并发提问；锁被占用时立即返回 `409 QUESTION_IN_PROGRESS`，不占用额外连接等待。RAG 异常会回滚本次用户和助手消息，超时返回 504，其余上游问答错误返回 502。
 
 无用评价的 `reason` 为 `INACCURATE`、`NOT_ANSWERED`、`CITATION_MISMATCH` 或 `OTHER`；`comment` 最多 1000 字符。有用评价不填写原因。
 
@@ -308,7 +308,7 @@ RAG 服务必须在 SQL 检索时同时限定 `courseId`、Embedding 模型、�
 | 状态 | 错误码示例 |
 |---:|---|
 | 400 | `MALFORMED_REQUEST` |
-| 409 | `COURSE_NAME_CONFLICT`、`COURSE_NOT_EMPTY`、`DUPLICATE_DOCUMENT`、`DOCUMENT_LIMIT_REACHED`、`INVALID_STATE_TRANSITION` |
+| 409 | `COURSE_NAME_CONFLICT`、`COURSE_NOT_EMPTY`、`DUPLICATE_DOCUMENT`、`DOCUMENT_LIMIT_REACHED`、`INVALID_STATE_TRANSITION`、`QUESTION_IN_PROGRESS` |
 | 413 | `FILE_TOO_LARGE` |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` |
 | 422 | `DOCUMENT_CONTENT_INVALID`、`EMBEDDING_MODEL_CONFLICT`、`EMBEDDING_CONFIGURATION_ERROR` |
