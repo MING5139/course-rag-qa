@@ -1,11 +1,16 @@
 package com.courserag.backend;
 
 import com.courserag.backend.auth.AuthenticatedUser;
+import com.courserag.backend.common.api.ApiException;
 import com.courserag.backend.common.api.PageResponse;
 import com.courserag.backend.conversation.Conversation;
+import com.courserag.backend.conversation.ConversationQuestionTransactions;
 import com.courserag.backend.conversation.ConversationRepository;
 import com.courserag.backend.conversation.Message;
 import com.courserag.backend.conversation.MessageRepository;
+import com.courserag.backend.conversation.PendingQuestion;
+import com.courserag.backend.conversation.QuestionResponse;
+import com.courserag.backend.rag.RagQaResult;
 import com.courserag.backend.feedback.AnswerFeedback;
 import com.courserag.backend.feedback.AnswerFeedbackRepository;
 import com.courserag.backend.feedback.FeedbackRating;
@@ -96,6 +101,9 @@ class FlywayMigrationTest {
     private FeedbackService feedbackService;
 
     @Autowired
+    private ConversationQuestionTransactions questionTransactions;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Test
@@ -107,7 +115,7 @@ class FlywayMigrationTest {
                 "users", "courses", "documents", "conversations", "messages", "answer_feedback");
         assertThat(flyway.info().applied())
                 .filteredOn(info -> info.getVersion() != null)
-                .hasSize(2);
+                .hasSize(3);
 
         MigrateResult repeatedMigration = flyway.migrate();
 
@@ -159,9 +167,9 @@ class FlywayMigrationTest {
         Course course = courseRepository.saveAndFlush(new Course(teacher, "反馈课程-" + suffix, ""));
         Conversation conversation = conversationRepository.saveAndFlush(
                 new Conversation(student, course, "新会话"));
-        messageRepository.saveAndFlush(Message.user(conversation, "进程和线程有什么区别？"));
+        messageRepository.saveAndFlush(Message.user(conversation, 1, "进程和线程有什么区别？"));
         Message answer = messageRepository.saveAndFlush(
-                Message.assistant(conversation, "进程拥有独立地址空间。[1]", List.of(), "glm-test", false));
+                Message.assistant(conversation, 2, "进程拥有独立地址空间。[1]", List.of(), "glm-test", false));
         feedbackRepository.saveAndFlush(AnswerFeedback.create(
                 answer, student, FeedbackRating.DOWN, FeedbackReason.NOT_ANSWERED, "没有说明线程"));
 
@@ -216,6 +224,39 @@ class FlywayMigrationTest {
             lockHolder.get(10, TimeUnit.SECONDS);
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void questionFlowKeepsMessageOrderAndBlocksOverlappingQuestions() {
+        String suffix = UUID.randomUUID().toString();
+        UserAccount teacher = userRepository.saveAndFlush(new UserAccount(
+                "order-teacher-" + suffix, "顺序测试教师", "$2a$12$test-only-hash", Role.TEACHER));
+        UserAccount student = userRepository.saveAndFlush(new UserAccount(
+                "order-student-" + suffix, "顺序测试学生", "$2a$12$test-only-hash", Role.STUDENT));
+        Course course = courseRepository.saveAndFlush(new Course(teacher, "顺序课程-" + suffix, ""));
+        Conversation conversation = conversationRepository.saveAndFlush(
+                new Conversation(student, course, "新会话"));
+        AuthenticatedUser user = AuthenticatedUser.from(student);
+
+        PendingQuestion first = questionTransactions.prepare(conversation.getId(), "第一个问题", user);
+        assertThat(first.userSequenceNo()).isEqualTo(1);
+        assertThatThrownBy(() -> questionTransactions.prepare(conversation.getId(), "并发问题", user))
+                .isInstanceOfSatisfying(ApiException.class, exception ->
+                        assertThat(exception.getCode()).isEqualTo("QUESTION_IN_PROGRESS"));
+
+        QuestionResponse answer = questionTransactions.complete(
+                first, new RagQaResult("第一个回答", false, "glm-test", List.of()));
+        assertThat(answer.assistantMessage().content()).isEqualTo("第一个回答");
+
+        PendingQuestion second = questionTransactions.prepare(conversation.getId(), "第二个问题", user);
+        assertThat(second.userSequenceNo()).isEqualTo(3);
+        assertThat(second.history()).extracting("content").containsExactly("第一个问题", "第一个回答");
+        questionTransactions.abandon(second);
+
+        assertThat(messageRepository.findByConversationIdOrderBySequenceNoAsc(conversation.getId()))
+                .extracting(Message::getSequenceNo).containsExactly(1L, 2L);
+        assertThat(conversationRepository.findById(conversation.getId()).orElseThrow().getQuestionStartedAt())
+                .isNull();
     }
 
     private static final class DockerPostgreSQL implements AutoCloseable {

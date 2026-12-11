@@ -34,6 +34,9 @@ public class Message {
     @Column(nullable = false, length = 20)
     private MessageRole role;
 
+    @Column(name = "sequence_no", nullable = false)
+    private long sequenceNo;
+
     @Column(nullable = false, columnDefinition = "text")
     private String content;
 
@@ -53,23 +56,24 @@ public class Message {
     protected Message() {
     }
 
-    private Message(Conversation conversation, MessageRole role, String content,
+    private Message(Conversation conversation, MessageRole role, long sequenceNo, String content,
                     List<CitationResponse> citations, String model, boolean refusal) {
         this.conversation = conversation;
         this.role = role;
+        this.sequenceNo = sequenceNo;
         this.content = content;
         this.citations = List.copyOf(citations);
         this.model = model;
         this.refusal = refusal;
     }
 
-    public static Message user(Conversation conversation, String content) {
-        return new Message(conversation, MessageRole.USER, content, List.of(), null, false);
+    public static Message user(Conversation conversation, long sequenceNo, String content) {
+        return new Message(conversation, MessageRole.USER, sequenceNo, content, List.of(), null, false);
     }
 
-    public static Message assistant(Conversation conversation, String content,
+    public static Message assistant(Conversation conversation, long sequenceNo, String content,
                                     List<CitationResponse> citations, String model, boolean refusal) {
-        return new Message(conversation, MessageRole.ASSISTANT, content, citations, model, refusal);
+        return new Message(conversation, MessageRole.ASSISTANT, sequenceNo, content, citations, model, refusal);
     }
 
     @PrePersist
@@ -80,6 +84,7 @@ public class Message {
     public UUID getId() { return id; }
     public Conversation getConversation() { return conversation; }
     public MessageRole getRole() { return role; }
+    public long getSequenceNo() { return sequenceNo; }
     public String getContent() { return content; }
     public List<CitationResponse> getCitations() { return citations == null ? List.of() : List.copyOf(citations); }
     public String getModel() { return model; }

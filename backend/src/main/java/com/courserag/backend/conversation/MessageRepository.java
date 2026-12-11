@@ -8,9 +8,12 @@ import java.util.List;
 import java.util.UUID;
 
 public interface MessageRepository extends JpaRepository<Message, UUID> {
-    List<Message> findByConversationIdOrderByCreatedAtAscIdAsc(UUID conversationId);
+    List<Message> findByConversationIdOrderBySequenceNoAsc(UUID conversationId);
 
-    List<Message> findTop8ByConversationIdOrderByCreatedAtDescIdDesc(UUID conversationId);
+    List<Message> findTop8ByConversationIdOrderBySequenceNoDesc(UUID conversationId);
+
+    @Query("select coalesce(max(m.sequenceNo), 0) from Message m where m.conversation.id = :conversationId")
+    long findMaxSequenceNo(@Param("conversationId") UUID conversationId);
 
     @Query(value = """
             select assistant.id as messageId,
@@ -18,9 +21,8 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
                     from business.messages question
                     where question.conversation_id = assistant.conversation_id
                       and question.role = 'USER'
-                      and (question.created_at < assistant.created_at
-                           or (question.created_at = assistant.created_at and question.id < assistant.id))
-                    order by question.created_at desc, question.id desc
+                      and question.sequence_no < assistant.sequence_no
+                    order by question.sequence_no desc
                     limit 1) as question
             from business.messages assistant
             where assistant.id in (:messageIds)

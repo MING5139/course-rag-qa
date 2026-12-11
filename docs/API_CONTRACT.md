@@ -143,7 +143,7 @@
 
 问答成功响应为 `{ "userMessage": {...}, "assistantMessage": {...} }`。消息包含 `id/conversationId/role/content/citations/model/refusal/createdAt/feedback`；新消息和未评价消息的 `feedback=null`，历史助手消息携带当前反馈。引用对象字段为 `number/chunkId/documentId/documentName/location/excerpt`，`number` 是系统预分配且与答案 `[n]` 对应的显式编号。`location` 使用页码、幻灯片号或标题/段落定位，原文和位置均来自数据库快照，不由模型生成。依据不足时助手消息 `refusal=true`、`citations=[]`，HTTP 仍为 200。
 
-会话创建和提问仅允许学生；列表中学生仅见本人会话，教师仅见本人课程内会话；消息读取允许会话所属学生或课程负责教师。后端以最近 8 条既有消息作为追问上下文，每条历史按 Unicode 码点安全截断到最多 4000 字符。同一对话通过 `FOR UPDATE NOWAIT` 防止并发提问；锁被占用时立即返回 `409 QUESTION_IN_PROGRESS`，不占用额外连接等待。RAG 异常会回滚本次用户和助手消息，超时返回 504，其余上游问答错误返回 502。
+会话创建和提问仅允许学生；列表中学生仅见本人会话，教师仅见本人课程内会话；消息读取允许会话所属学生或课程负责教师。后端以最近 8 条既有消息作为追问上下文，每条历史按 Unicode 码点安全截断到最多 4000 字符。提问拆分为两个短事务：准备事务以 `FOR UPDATE NOWAIT` 锁定会话、校验归属、读取历史与 READY 资料、写入用户消息并标记会话“提问中”；RAG 调用在事务之外执行，不占用数据库连接；完成事务写入助手消息并清除标记。消息按会话内递增的 `sequenceNo` 排序，并由 `(conversation_id, sequence_no)` 唯一约束保证顺序。锁被占用或会话仍有未超时的提问标记时立即返回 `409 QUESTION_IN_PROGRESS`；标记默认 5 分钟未清除后允许新提问接管。RAG 异常时删除本次用户消息并清除标记，超时返回 504，其余上游问答错误返回 502。
 
 反馈请求 `rating` 为 `UP/DOWN`。无用评价的 `reason` 必填，取值为 `INACCURATE`、`NOT_ANSWERED`、`CITATION_MISMATCH` 或 `OTHER`；有用评价的 `reason` 必须为 `null`。`comment` 可空、最多 1000 字符，保存前去除首尾空白。响应为 `messageId/rating/reason/comment/createdAt/updatedAt`。同一消息仅保留一条反馈，重复提交更新原记录。只能评价本人会话中的助手消息，用户消息返回 `422 FEEDBACK_NOT_ALLOWED`，非法评价组合返回 `422 INVALID_FEEDBACK`。
 

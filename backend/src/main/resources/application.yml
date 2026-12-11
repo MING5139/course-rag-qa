@@ -39,6 +39,8 @@ app:
     storage-root: ${DOCUMENT_STORAGE_ROOT:${user.dir}/storage/uploads}
     max-file-size-bytes: ${DOCUMENT_MAX_FILE_SIZE_BYTES:52428800}
     max-documents-per-course: ${DOCUMENT_MAX_PER_COURSE:50}
+  conversations:
+    question-timeout: ${CONVERSATION_QUESTION_TIMEOUT:PT5M}
 
 rag-service:
   base-url: ${RAG_SERVICE_BASE_URL:http://127.0.0.1:8000}

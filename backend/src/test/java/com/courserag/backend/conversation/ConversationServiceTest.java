@@ -5,15 +5,13 @@ import com.courserag.backend.common.api.ApiException;
 import com.courserag.backend.common.security.ResourceAccessService;
 import com.courserag.backend.course.Course;
 import com.courserag.backend.course.CourseRepository;
-import com.courserag.backend.document.Document;
-import com.courserag.backend.document.DocumentRepository;
-import com.courserag.backend.document.DocumentStatus;
 import com.courserag.backend.feedback.AnswerFeedback;
 import com.courserag.backend.feedback.AnswerFeedbackRepository;
 import com.courserag.backend.feedback.FeedbackRating;
 import com.courserag.backend.rag.RagGateway;
 import com.courserag.backend.rag.RagQaCommand;
 import com.courserag.backend.rag.RagQaResult;
+import com.courserag.backend.rag.RagServiceException;
 import com.courserag.backend.user.Role;
 import com.courserag.backend.user.UserAccount;
 import com.courserag.backend.user.UserAccountRepository;
@@ -25,7 +23,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.dao.PessimisticLockingFailureException;
 
 import java.time.Instant;
 import java.util.List;
@@ -46,10 +43,10 @@ class ConversationServiceTest {
     @Mock MessageRepository messageRepository;
     @Mock CourseRepository courseRepository;
     @Mock UserAccountRepository userRepository;
-    @Mock DocumentRepository documentRepository;
     @Mock ResourceAccessService resourceAccessService;
     @Mock RagGateway ragGateway;
     @Mock AnswerFeedbackRepository feedbackRepository;
+    @Mock ConversationQuestionTransactions questionTransactions;
     @InjectMocks ConversationService conversationService;
 
     @Test
@@ -88,31 +85,24 @@ class ConversationServiceTest {
     }
 
     @Test
-    void questionUsesLockReadyDocumentsAndExistingHistoryThenPersistsBothMessages() {
+    void questionRunsRagBetweenTwoShortTransactions() {
         UserAccount student = user(Role.STUDENT);
         Course course = course(user(Role.TEACHER));
         Conversation conversation = conversation(student, course);
         UUID readyDocumentId = UUID.randomUUID();
-        Document readyDocument = org.mockito.Mockito.mock(Document.class);
-        when(readyDocument.getId()).thenReturn(readyDocumentId);
-        Message previous = Message.user(conversation, "之前的问题");
-        ReflectionTestUtils.setField(previous, "id", UUID.randomUUID());
-        ReflectionTestUtils.setField(previous, "createdAt", Instant.now().minusSeconds(10));
-        when(conversationRepository.findLockedById(conversation.getId())).thenReturn(Optional.of(conversation));
-        when(messageRepository.findTop8ByConversationIdOrderByCreatedAtDescIdDesc(conversation.getId()))
-                .thenReturn(List.of(previous));
-        when(documentRepository.findByCourseIdAndStatusOrderByCreatedAtAsc(course.getId(), DocumentStatus.READY))
-                .thenReturn(List.of(readyDocument));
-        when(messageRepository.saveAndFlush(any())).thenAnswer(invocation -> {
-            Message message = invocation.getArgument(0);
-            ReflectionTestUtils.setField(message, "id", UUID.randomUUID());
-            ReflectionTestUtils.setField(message, "createdAt", Instant.now());
-            return message;
-        });
+        PendingQuestion pending = new PendingQuestion(conversation.getId(), course.getId(), UUID.randomUUID(),
+                3, List.of(), List.of(readyDocumentId));
+        when(questionTransactions.prepare(conversation.getId(), "什么是进程？", AuthenticatedUser.from(student)))
+                .thenReturn(pending);
         CitationResponse citation = new CitationResponse(
                 1, UUID.randomUUID(), readyDocumentId, "chapter.pdf", "第 1 页", "真实原文");
         when(ragGateway.answer(any())).thenReturn(new RagQaResult(
                 "依据回答 [1]", false, "glm-test", List.of(citation)));
+        MessageResponse userMessage = message(conversation.getId(), MessageRole.USER, "什么是进程？");
+        MessageResponse assistantMessage = message(conversation.getId(), MessageRole.ASSISTANT, "依据回答 [1]");
+        when(questionTransactions.complete(pending, new RagQaResult(
+                "依据回答 [1]", false, "glm-test", List.of(citation))))
+                .thenReturn(new QuestionResponse(userMessage, assistantMessage));
 
         QuestionResponse response = conversationService.ask(
                 conversation.getId(), new QuestionRequest("  什么是进程？  "), AuthenticatedUser.from(student));
@@ -122,89 +112,70 @@ class ConversationServiceTest {
         assertThat(command.getValue().courseId()).isEqualTo(course.getId());
         assertThat(command.getValue().question()).isEqualTo("什么是进程？");
         assertThat(command.getValue().readyDocumentIds()).containsExactly(readyDocumentId);
-        assertThat(command.getValue().history()).singleElement().satisfies(item -> {
-            assertThat(item.role()).isEqualTo("USER");
-            assertThat(item.content()).isEqualTo("之前的问题");
-        });
-        assertThat(response.userMessage().content()).isEqualTo("什么是进程？");
-        assertThat(response.assistantMessage().citations()).containsExactly(citation);
-        assertThat(conversation.getTitle()).isEqualTo("什么是进程？");
-        InOrder order = inOrder(messageRepository, ragGateway);
-        order.verify(messageRepository).saveAndFlush(any());
+        assertThat(response.assistantMessage().content()).isEqualTo("依据回答 [1]");
+        InOrder order = inOrder(questionTransactions, ragGateway);
+        order.verify(questionTransactions).prepare(conversation.getId(), "什么是进程？", AuthenticatedUser.from(student));
         order.verify(ragGateway).answer(any());
-        order.verify(messageRepository).saveAndFlush(any());
+        order.verify(questionTransactions).complete(pending, new RagQaResult(
+                "依据回答 [1]", false, "glm-test", List.of(citation)));
+        verify(questionTransactions, never()).abandon(any());
     }
 
     @Test
-    void concurrentQuestionInSameConversationReturnsConflictWithoutCallingRag() {
+    void ragFailureAbandonsThePreparedQuestion() {
         UserAccount student = user(Role.STUDENT);
         Conversation conversation = conversation(student, course(user(Role.TEACHER)));
-        when(conversationRepository.findLockedById(conversation.getId()))
-                .thenThrow(new PessimisticLockingFailureException("row is locked"));
+        PendingQuestion pending = new PendingQuestion(conversation.getId(), UUID.randomUUID(), UUID.randomUUID(),
+                1, List.of(), List.of());
+        when(questionTransactions.prepare(conversation.getId(), "问题", AuthenticatedUser.from(student)))
+                .thenReturn(pending);
+        when(ragGateway.answer(any())).thenThrow(new RagServiceException("RAG 服务暂时不可用", false, true, null));
 
         assertThatThrownBy(() -> conversationService.ask(
-                conversation.getId(), new QuestionRequest("并发问题"), AuthenticatedUser.from(student)))
-                .isInstanceOfSatisfying(ApiException.class, exception -> {
-                    assertThat(exception.getCode()).isEqualTo("QUESTION_IN_PROGRESS");
-                    assertThat(exception.getStatus().value()).isEqualTo(409);
-                    assertThat(exception.getMessage()).contains("上一个问题仍在回答中");
-                });
-        verify(ragGateway, never()).answer(any());
-        verify(messageRepository, never()).saveAndFlush(any());
+                conversation.getId(), new QuestionRequest("问题"), AuthenticatedUser.from(student)))
+                .isInstanceOf(RagServiceException.class);
+
+        verify(questionTransactions).abandon(pending);
+        verify(questionTransactions, never()).complete(any(), any());
     }
 
     @Test
-    void historyContentIsLimitedToFourThousandUnicodeCodePoints() {
+    void persistenceFailureAfterAnswerAbandonsThePreparedQuestion() {
         UserAccount student = user(Role.STUDENT);
-        Course course = course(user(Role.TEACHER));
-        Conversation conversation = conversation(student, course);
-        String longAnswer = "a".repeat(3999) + "😀" + "b".repeat(100);
-        Message previous = Message.assistant(conversation, longAnswer, List.of(), "glm-test", false);
-        ReflectionTestUtils.setField(previous, "id", UUID.randomUUID());
-        ReflectionTestUtils.setField(previous, "createdAt", Instant.now().minusSeconds(10));
-        when(conversationRepository.findLockedById(conversation.getId())).thenReturn(Optional.of(conversation));
-        when(messageRepository.findTop8ByConversationIdOrderByCreatedAtDescIdDesc(conversation.getId()))
-                .thenReturn(List.of(previous));
-        when(documentRepository.findByCourseIdAndStatusOrderByCreatedAtAsc(course.getId(), DocumentStatus.READY))
-                .thenReturn(List.of());
-        when(messageRepository.saveAndFlush(any())).thenAnswer(invocation -> {
-            Message message = invocation.getArgument(0);
-            ReflectionTestUtils.setField(message, "id", UUID.randomUUID());
-            ReflectionTestUtils.setField(message, "createdAt", Instant.now());
-            return message;
-        });
-        when(ragGateway.answer(any())).thenReturn(new RagQaResult("依据不足", true, "glm-test", List.of()));
+        Conversation conversation = conversation(student, course(user(Role.TEACHER)));
+        PendingQuestion pending = new PendingQuestion(conversation.getId(), UUID.randomUUID(), UUID.randomUUID(),
+                1, List.of(), List.of());
+        when(questionTransactions.prepare(conversation.getId(), "问题", AuthenticatedUser.from(student)))
+                .thenReturn(pending);
+        when(ragGateway.answer(any())).thenReturn(new RagQaResult("回答", true, "glm-test", List.of()));
+        when(questionTransactions.complete(pending, new RagQaResult("回答", true, "glm-test", List.of())))
+                .thenThrow(new IllegalStateException("写入失败"));
 
-        conversationService.ask(
-                conversation.getId(), new QuestionRequest("后续问题"), AuthenticatedUser.from(student));
+        assertThatThrownBy(() -> conversationService.ask(
+                conversation.getId(), new QuestionRequest("问题"), AuthenticatedUser.from(student)))
+                .isInstanceOf(IllegalStateException.class);
 
-        ArgumentCaptor<RagQaCommand> command = ArgumentCaptor.forClass(RagQaCommand.class);
-        verify(ragGateway).answer(command.capture());
-        String content = command.getValue().history().getFirst().content();
-        assertThat(content.codePointCount(0, content.length())).isEqualTo(4000);
-        assertThat(content).isEqualTo("a".repeat(3999) + "😀");
+        verify(questionTransactions).abandon(pending);
     }
 
     @Test
-    void anotherStudentCannotAskOrReadConversation() {
-        UserAccount owner = user(Role.STUDENT);
-        UserAccount other = user(Role.STUDENT);
-        Conversation conversation = conversation(owner, course(user(Role.TEACHER)));
-        when(conversationRepository.findLockedById(conversation.getId())).thenReturn(Optional.of(conversation));
+    void teacherCannotAskQuestion() {
+        UserAccount teacher = user(Role.TEACHER);
 
         assertThatThrownBy(() -> conversationService.ask(
-                conversation.getId(), new QuestionRequest("越权问题"), AuthenticatedUser.from(other)))
+                UUID.randomUUID(), new QuestionRequest("问题"), AuthenticatedUser.from(teacher)))
                 .isInstanceOfSatisfying(ApiException.class, exception ->
-                        assertThat(exception.getCode()).isEqualTo("RESOURCE_ACCESS_DENIED"));
-        verify(ragGateway, never()).answer(any());
+                        assertThat(exception.getCode()).isEqualTo("FORBIDDEN"));
+        verify(questionTransactions, never()).prepare(any(), any(), any());
     }
 
     @Test
     void historyRestoresFeedbackForAssistantMessage() {
         UserAccount student = user(Role.STUDENT);
-        Conversation conversation = conversation(student, course(user(Role.TEACHER)));
-        Message question = Message.user(conversation, "进程是什么？");
-        Message answer = Message.assistant(conversation, "回答 [1]", List.of(), "glm-test", false);
+        Course course = course(user(Role.TEACHER));
+        Conversation conversation = conversation(student, course);
+        Message question = Message.user(conversation, 1, "进程是什么？");
+        Message answer = Message.assistant(conversation, 2, "回答 [1]", List.of(), "glm-test", false);
         for (Message message : List.of(question, answer)) {
             ReflectionTestUtils.setField(message, "id", UUID.randomUUID());
             ReflectionTestUtils.setField(message, "createdAt", Instant.now());
@@ -212,7 +183,7 @@ class ConversationServiceTest {
         AnswerFeedback feedback = AnswerFeedback.create(answer, student, FeedbackRating.UP, null, null);
         ReflectionTestUtils.setField(feedback, "createdAt", Instant.now());
         ReflectionTestUtils.setField(feedback, "updatedAt", Instant.now());
-        when(messageRepository.findByConversationIdOrderByCreatedAtAscIdAsc(conversation.getId()))
+        when(messageRepository.findByConversationIdOrderBySequenceNoAsc(conversation.getId()))
                 .thenReturn(List.of(question, answer));
         when(feedbackRepository.findByMessageConversationId(conversation.getId())).thenReturn(List.of(feedback));
 
@@ -222,6 +193,11 @@ class ConversationServiceTest {
         assertThat(response.get(0).feedback()).isNull();
         assertThat(response.get(1).feedback().rating()).isEqualTo(FeedbackRating.UP);
         assertThat(response.get(1).feedback().messageId()).isEqualTo(answer.getId());
+    }
+
+    private MessageResponse message(UUID conversationId, MessageRole role, String content) {
+        return new MessageResponse(UUID.randomUUID(), conversationId, role, content, List.of(),
+                role == MessageRole.ASSISTANT ? "glm-test" : null, false, Instant.now(), null);
     }
 
     private UserAccount user(Role role) {

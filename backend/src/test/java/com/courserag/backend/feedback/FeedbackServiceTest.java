@@ -117,7 +117,7 @@ class FeedbackServiceTest {
                 .isInstanceOfSatisfying(ApiException.class, exception ->
                         assertThat(exception.getCode()).isEqualTo("RESOURCE_ACCESS_DENIED"));
 
-        Message userMessage = Message.user(fixture.message.getConversation(), "用户问题");
+        Message userMessage = Message.user(fixture.message.getConversation(), 1, "用户问题");
         ReflectionTestUtils.setField(userMessage, "id", UUID.randomUUID());
         when(messageRepository.findById(userMessage.getId())).thenReturn(Optional.of(userMessage));
         assertThatThrownBy(() -> feedbackService.submit(
@@ -167,8 +167,8 @@ class FeedbackServiceTest {
         Conversation conversation = new Conversation(student, course, "新会话");
         ReflectionTestUtils.setField(conversation, "id", UUID.randomUUID());
         Message message = role == MessageRole.ASSISTANT
-                ? Message.assistant(conversation, "助手回答", List.of(), "glm-test", false)
-                : Message.user(conversation, "用户问题");
+                ? Message.assistant(conversation, 2, "助手回答", List.of(), "glm-test", false)
+                : Message.user(conversation, 1, "用户问题");
         ReflectionTestUtils.setField(message, "id", UUID.randomUUID());
         return new Fixture(teacher, student, course, message);
     }

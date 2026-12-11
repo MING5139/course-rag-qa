@@ -39,6 +39,9 @@ public class Conversation {
     @Column(name = "last_question_at")
     private Instant lastQuestionAt;
 
+    @Column(name = "question_started_at")
+    private Instant questionStartedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -83,6 +86,7 @@ public class Conversation {
     }
 
     public Instant getLastQuestionAt() { return lastQuestionAt; }
+    public Instant getQuestionStartedAt() { return questionStartedAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
@@ -93,5 +97,15 @@ public class Conversation {
         if ("新会话".equals(title)) {
             title = question.length() <= 40 ? question : question.substring(0, 40);
         }
+    }
+
+    public void beginQuestion(Instant startedAt) {
+        questionStartedAt = startedAt;
+        updatedAt = startedAt;
+    }
+
+    public void endQuestion() {
+        questionStartedAt = null;
+        updatedAt = Instant.now();
     }
 }
