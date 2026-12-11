@@ -1,8 +1,10 @@
 package com.courserag.backend.common.api;
 
 import com.courserag.backend.auth.JwtAuthenticationFilter;
+import com.courserag.backend.common.web.RequestLimitProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -29,6 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = MvcErrorHandlingTest.MvcProbeController.class)
 @AutoConfigureMockMvc(addFilters = false)
 @Import({GlobalExceptionHandler.class, MvcErrorHandlingTest.MvcProbeController.class})
+@EnableConfigurationProperties(RequestLimitProperties.class)
 @TestPropertySource(properties = {
         "spring.servlet.multipart.max-file-size=1KB",
         "spring.servlet.multipart.max-request-size=10KB"

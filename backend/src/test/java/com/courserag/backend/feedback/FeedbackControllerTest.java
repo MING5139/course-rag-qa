@@ -5,6 +5,9 @@ import com.courserag.backend.auth.JwtProperties;
 import com.courserag.backend.auth.JwtService;
 import com.courserag.backend.auth.SecurityErrorHandler;
 import com.courserag.backend.common.api.PageResponse;
+import com.courserag.backend.common.ratelimit.RateLimitProperties;
+import com.courserag.backend.common.ratelimit.RateLimiter;
+import com.courserag.backend.common.web.RequestLimitProperties;
 import com.courserag.backend.config.SecurityConfig;
 import com.courserag.backend.user.Role;
 import com.courserag.backend.user.UserAccount;
@@ -35,8 +38,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = FeedbackController.class)
-@Import({SecurityConfig.class, JwtService.class, JwtAuthenticationFilter.class, SecurityErrorHandler.class})
-@EnableConfigurationProperties(JwtProperties.class)
+@Import({SecurityConfig.class, JwtService.class, JwtAuthenticationFilter.class, SecurityErrorHandler.class, RateLimiter.class})
+@EnableConfigurationProperties({JwtProperties.class, RateLimitProperties.class, RequestLimitProperties.class})
 @TestPropertySource(properties = {
         "app.jwt.secret=0123456789abcdef0123456789abcdef-test-only",
         "app.jwt.issuer=course-rag-qa-test",

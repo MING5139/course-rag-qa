@@ -37,7 +37,7 @@
 | 404 | 目标资源不存在；可通过资源枚举场景按权限策略改用 403 | `RESOURCE_NOT_FOUND` |
 | 405 | 请求方法不被目标接口支持 | `METHOD_NOT_ALLOWED` |
 | 409 | 唯一约束、当前状态与操作冲突、重复任务 | `RESOURCE_CONFLICT`、`INVALID_STATE_TRANSITION` |
-| 413 | 上传超过配置大小 | `FILE_TOO_LARGE` |
+| 413 | 上传超过配置大小，或 JSON 请求体超过上限 | `FILE_TOO_LARGE`、`PAYLOAD_TOO_LARGE` |
 | 415 | 不支持的资料类型 | `UNSUPPORTED_MEDIA_TYPE` |
 | 422 | 字段校验通过格式但不符合业务规则，或文档无有效文字 | `VALIDATION_ERROR`、`DOCUMENT_CONTENT_INVALID` |
 | 429 | 登录、问答或反馈触发频率限制 | `RATE_LIMITED` |
@@ -302,6 +302,7 @@ RAG 服务必须在 SQL 检索时同时限定 `courseId`、Embedding 模型、�
 ### 6.4 M3 真实解析与向量索引
 
 - `POST /internal/documents/{documentId}/index`：校验内部凭证和请求后，真实解析 PDF/DOCX/PPTX，清洗与分段，调用所配置的 Embedding 提供方，并在 pgvector 中幂等替换该资料索引。
+- 建库请求的 `storagePath` 必须是绝对路径且文件可读；配置 `RAG_STORAGE_ROOT` 后，路径必须位于该目录内，否则返回 422 `DOCUMENT_CONTENT_INVALID`。
 - `DELETE /internal/documents/{documentId}/index`：在同一事务中删除知识分段和索引状态，无论原先是否存在均返回 204。
 - 两个端点要求 `X-Internal-Service-Token`；错误凭证返回 401。后端默认读取超时为 120 秒，对连接/读取超时与 5xx 做有限重试，非重试型 422 直接映射为安全失败原因。
 - 来源位置 JSON 字段为 `sourceType/pageNumber/slideNumber/heading/headingLevel/paragraphStart/paragraphEnd`，按格式保留适用字段，不为 DOCX 伪造页码。
@@ -335,3 +336,13 @@ RAG 服务必须在 SQL 检索时同时限定 `courseId`、Embedding 模型、�
 - 后端调用 RAG 内部接口时透传当前 `X-Request-Id`；RAG 服务用同名中间件接收或生成请求号，注入 `request_id` 上下文变量并回写响应头，日志行包含 `[request_id=...]`，便于两端串联同一次调用。
 - 建库、删除索引、问答、登录和资料删除记录 `key=value` 结构化日志，至少包含 `courseId/documentId/conversationId/processingVersion/chunkCount/refusal/citationCount/durationMs` 中适用的字段。
 - 日志只记录标识与计数，不记录登录密码、Bearer Token、JWT、内部服务凭证、模型密钥、完整敏感配置、提问正文和文档正文；上游异常只记录可读原因与堆栈，响应中仅返回安全文案。
+
+## 9. M6 频率限制、长度限制与配置检查
+
+- 登录按客户端地址限流（使用 `getRemoteAddr()`，不信任 `X-Forwarded-For`），默认每分钟 10 次；提问按学生用户默认每分钟 20 次；反馈按学生用户默认每分钟 30 次。超限直接返回 429 `RATE_LIMITED`，不调用下游服务。
+- 上限与窗口由 `app.rate-limit.*`（环境变量 `RATE_LIMIT_*`）配置，上限设为 0 表示关闭对应限流。计数保存在单实例内存中并按窗口过期清理；多实例部署需改为共享存储。
+- 角色校验先于限流：教师调用提问或反馈接口仍返回 403，不消耗限流配额。
+- JSON 请求体超过 `app.request-limits.max-json-body-bytes`（默认 256 KB）时返回 413 `PAYLOAD_TOO_LARGE`；文件上传仍由 multipart 大小限制返回 413 `FILE_TOO_LARGE`。
+- 字段长度限制：登录用户名 ≤ 50、密码 ≤ 72；提问内容 ≤ 4000；反馈补充说明 ≤ 1000；会话标题 ≤ 200。
+- 存储路径：后端按课程 UUID 与资料 UUID 生成相对路径，并在解析时做越界校验；RAG 端只接受绝对路径，配置 `RAG_STORAGE_ROOT` 后路径必须位于该目录内。
+- 凭证与密钥：`JWT_SECRET` 至少 32 字节；非 local/test 环境必须设置非默认的 `RAG_INTERNAL_SERVICE_TOKEN`；模型密钥只存在于本地 `.env`，不提交仓库、不写入日志、不返回浏览器。

@@ -145,6 +145,19 @@ def get_qa_service() -> QaService:
     return create_qa_service(get_settings())
 
 
+def resolve_storage_path(raw_path: str) -> Path:
+    path = Path(raw_path)
+    if not path.is_absolute():
+        raise DocumentContentError("资料文件路径无效，请重新上传")
+    resolved = path.resolve()
+    allowed_root = get_settings().rag_storage_root.strip()
+    if allowed_root and Path(allowed_root).resolve() not in resolved.parents:
+        raise DocumentContentError("资料文件路径超出允许范围")
+    if not resolved.is_file():
+        raise DocumentContentError("资料文件不可访问，请重新上传")
+    return resolved
+
+
 @app.exception_handler(ServiceError)
 async def service_error_handler(_request: Request, exception: ServiceError) -> JSONResponse:
     if exception.status_code >= 500:
@@ -200,9 +213,7 @@ def index_document(
 ) -> IndexResponse:
     if document_id != request.document_id:
         raise DocumentContentError("路径与请求中的资料 ID 不一致")
-    storage_path = Path(request.storage_path)
-    if not storage_path.is_file():
-        raise DocumentContentError("资料文件不可访问，请重新上传")
+    storage_path = resolve_storage_path(request.storage_path)
     job = IndexJob(
         course_id=request.course_id,
         document_id=document_id,

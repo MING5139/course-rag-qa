@@ -1,6 +1,7 @@
 package com.courserag.backend.conversation;
 
 import com.courserag.backend.auth.AuthenticatedUser;
+import com.courserag.backend.common.ratelimit.RateLimiter;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,9 +22,11 @@ import java.util.UUID;
 @RequestMapping("/api/conversations")
 public class ConversationController {
     private final ConversationService conversationService;
+    private final RateLimiter rateLimiter;
 
-    public ConversationController(ConversationService conversationService) {
+    public ConversationController(ConversationService conversationService, RateLimiter rateLimiter) {
         this.conversationService = conversationService;
+        this.rateLimiter = rateLimiter;
     }
 
     @GetMapping
@@ -51,6 +54,7 @@ public class ConversationController {
     QuestionResponse ask(@PathVariable UUID conversationId,
                          @Valid @RequestBody QuestionRequest request,
                          @AuthenticationPrincipal AuthenticatedUser user) {
+        rateLimiter.checkQuestion(user.id());
         return conversationService.ask(conversationId, request, user);
     }
 }

@@ -48,4 +48,8 @@ public class ApiException extends RuntimeException {
     public static ApiException internal(String code, String message) {
         return new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, code, message);
     }
+
+    public static ApiException tooManyRequests(String code, String message) {
+        return new ApiException(HttpStatus.TOO_MANY_REQUESTS, code, message);
+    }
 }

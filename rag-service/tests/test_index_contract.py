@@ -9,7 +9,7 @@ from app.embeddings import HashingEmbeddingProvider
 from app.errors import IndexResult, ModelConflictError
 from app.indexing import IndexingService, IndexJob
 from app.main import app, get_indexing_service
-from app.settings import Settings
+from app.settings import Settings, get_settings
 
 TOKEN_HEADER = {"X-Internal-Service-Token": "local-rag-internal-token-change-me"}
 
@@ -168,6 +168,47 @@ def test_index_contract_rejects_missing_or_blank_document(service_context, tmp_p
     assert missing.json()["code"] == "DOCUMENT_CONTENT_INVALID"
     assert blank.status_code == 422
     assert blank.json()["stage"] == "PARSING"
+
+
+def test_index_contract_rejects_paths_outside_the_allowed_root(
+    service_context,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, _store = service_context
+    document_id = uuid.uuid4()
+    outside = tmp_path / "outside.pdf"
+    write_pdf(outside)
+
+    relative = client.post(
+        f"/internal/documents/{document_id}/index",
+        headers=TOKEN_HEADER,
+        json=index_payload(document_id, Path("chapter.pdf")),
+    )
+    assert relative.status_code == 422
+    assert relative.json()["code"] == "DOCUMENT_CONTENT_INVALID"
+
+    allowed_root = tmp_path / "allowed"
+    allowed_root.mkdir()
+    monkeypatch.setenv("RAG_STORAGE_ROOT", str(allowed_root))
+    get_settings.cache_clear()
+
+    rejected = client.post(
+        f"/internal/documents/{document_id}/index",
+        headers=TOKEN_HEADER,
+        json=index_payload(document_id, outside),
+    )
+    inside = allowed_root / "chapter.pdf"
+    write_pdf(inside)
+    accepted = client.post(
+        f"/internal/documents/{document_id}/index",
+        headers=TOKEN_HEADER,
+        json=index_payload(document_id, inside),
+    )
+
+    assert rejected.status_code == 422
+    assert rejected.json()["code"] == "DOCUMENT_CONTENT_INVALID"
+    assert accepted.status_code == 200
 
 
 def test_model_mismatch_returns_safe_structured_error(service_context, tmp_path: Path) -> None:

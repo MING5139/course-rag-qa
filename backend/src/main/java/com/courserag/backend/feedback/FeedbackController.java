@@ -2,6 +2,7 @@ package com.courserag.backend.feedback;
 
 import com.courserag.backend.auth.AuthenticatedUser;
 import com.courserag.backend.common.api.PageResponse;
+import com.courserag.backend.common.ratelimit.RateLimiter;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -19,9 +20,11 @@ import java.util.UUID;
 @RequestMapping("/api")
 public class FeedbackController {
     private final FeedbackService feedbackService;
+    private final RateLimiter rateLimiter;
 
-    public FeedbackController(FeedbackService feedbackService) {
+    public FeedbackController(FeedbackService feedbackService, RateLimiter rateLimiter) {
         this.feedbackService = feedbackService;
+        this.rateLimiter = rateLimiter;
     }
 
     @PostMapping("/messages/{messageId}/feedback")
@@ -29,6 +32,7 @@ public class FeedbackController {
     FeedbackResponse submit(@PathVariable UUID messageId,
                             @Valid @RequestBody FeedbackRequest request,
                             @AuthenticationPrincipal AuthenticatedUser user) {
+        rateLimiter.checkFeedback(user.id());
         return feedbackService.submit(messageId, request, user);
     }
 

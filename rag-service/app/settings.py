@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     )
     rag_embedding_provider: str = "hashing"
     rag_internal_service_token: str = DEFAULT_INTERNAL_SERVICE_TOKEN
+    rag_storage_root: str = ""
     rag_env: str = "local"
     embedding_api_base: str = ""
     embedding_api_key: str = ""
