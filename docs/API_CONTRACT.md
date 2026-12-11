@@ -147,7 +147,7 @@
 
 反馈请求 `rating` 为 `UP/DOWN`。无用评价的 `reason` 必填，取值为 `INACCURATE`、`NOT_ANSWERED`、`CITATION_MISMATCH` 或 `OTHER`；有用评价的 `reason` 必须为 `null`。`comment` 可空、最多 1000 字符，保存前去除首尾空白。响应为 `messageId/rating/reason/comment/createdAt/updatedAt`。同一消息仅保留一条反馈，重复提交更新原记录。只能评价本人会话中的助手消息，用户消息返回 `422 FEEDBACK_NOT_ALLOWED`，非法评价组合返回 `422 INVALID_FEEDBACK`。
 
-教师反馈记录字段为 `id/messageId/conversationId/conversationTitle/answer/courseId/courseName/studentName/rating/reason/comment/createdAt/updatedAt`。指定课程时先校验课程归属，不指定课程时 SQL 仍限定当前教师；学生调用返回 403。分页 `size` 为 1～100。
+教师反馈记录字段为 `id/messageId/conversationId/conversationTitle/question/answer/courseId/courseName/studentName/rating/reason/comment/createdAt/updatedAt`。`question` 是该助手消息之前最近的一条用户消息原文，批量查询取得，不以会话标题冒充问题。指定课程时先校验课程归属，不指定课程时 SQL 仍限定当前教师；学生调用返回 403。分页 `size` 为 1～100。
 
 ## 4. Spring Boot 与 RAG 内部接口（M3 建库、M4 问答均已实现）
 

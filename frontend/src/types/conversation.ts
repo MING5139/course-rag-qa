@@ -40,6 +40,7 @@ export interface FeedbackRecord extends AnswerFeedback {
   id: string
   conversationId: string
   conversationTitle: string
+  question: string
   answer: string
   courseId: string
   courseName: string

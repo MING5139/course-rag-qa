@@ -1,7 +1,17 @@
 package com.courserag.backend;
 
+import com.courserag.backend.auth.AuthenticatedUser;
+import com.courserag.backend.common.api.PageResponse;
 import com.courserag.backend.conversation.Conversation;
 import com.courserag.backend.conversation.ConversationRepository;
+import com.courserag.backend.conversation.Message;
+import com.courserag.backend.conversation.MessageRepository;
+import com.courserag.backend.feedback.AnswerFeedback;
+import com.courserag.backend.feedback.AnswerFeedbackRepository;
+import com.courserag.backend.feedback.FeedbackRating;
+import com.courserag.backend.feedback.FeedbackReason;
+import com.courserag.backend.feedback.FeedbackRecordResponse;
+import com.courserag.backend.feedback.FeedbackService;
 import com.courserag.backend.user.Role;
 import com.courserag.backend.user.UserAccount;
 import com.courserag.backend.user.UserAccountRepository;
@@ -77,6 +87,15 @@ class FlywayMigrationTest {
     private ConversationRepository conversationRepository;
 
     @Autowired
+    private MessageRepository messageRepository;
+
+    @Autowired
+    private AnswerFeedbackRepository feedbackRepository;
+
+    @Autowired
+    private FeedbackService feedbackService;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Test
@@ -128,6 +147,32 @@ class FlywayMigrationTest {
         assertThat(reloaded.getRetryCount()).isEqualTo(1);
         assertThat(reloaded.getProcessingVersion()).isEqualTo(1);
         assertThat(reloaded.getChunkCount()).isNull();
+    }
+
+    @Test
+    void teacherUnfilteredFeedbackQueryReturnsThePrecedingUserQuestion() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        UserAccount teacher = userRepository.saveAndFlush(new UserAccount(
+                "feedback-teacher-" + suffix, "反馈教师", "$2a$12$test-only-hash", Role.TEACHER));
+        UserAccount student = userRepository.saveAndFlush(new UserAccount(
+                "feedback-student-" + suffix, "反馈学生", "$2a$12$test-only-hash", Role.STUDENT));
+        Course course = courseRepository.saveAndFlush(new Course(teacher, "反馈课程-" + suffix, ""));
+        Conversation conversation = conversationRepository.saveAndFlush(
+                new Conversation(student, course, "新会话"));
+        messageRepository.saveAndFlush(Message.user(conversation, "进程和线程有什么区别？"));
+        Message answer = messageRepository.saveAndFlush(
+                Message.assistant(conversation, "进程拥有独立地址空间。[1]", List.of(), "glm-test", false));
+        feedbackRepository.saveAndFlush(AnswerFeedback.create(
+                answer, student, FeedbackRating.DOWN, FeedbackReason.NOT_ANSWERED, "没有说明线程"));
+
+        PageResponse<FeedbackRecordResponse> response = feedbackService.listForTeacher(
+                null, null, 0, 20, AuthenticatedUser.from(teacher));
+
+        assertThat(response.items()).singleElement().satisfies(record -> {
+            assertThat(record.question()).isEqualTo("进程和线程有什么区别？");
+            assertThat(record.answer()).isEqualTo("进程拥有独立地址空间。[1]");
+            assertThat(record.courseName()).isEqualTo(course.getName());
+        });
     }
 
     @Test

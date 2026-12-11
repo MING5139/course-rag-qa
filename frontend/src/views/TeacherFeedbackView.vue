@@ -106,7 +106,7 @@ onMounted(async () => {
         <thead><tr><th>会话与答案</th><th>课程 / 学生</th><th>评价</th><th>原因与说明</th><th>更新时间</th></tr></thead>
         <tbody>
           <tr v-for="item in result.items" :key="item.id">
-            <td><strong>{{ item.conversationTitle }}</strong><details><summary>查看回答</summary><p>{{ item.answer }}</p></details></td>
+            <td><strong>{{ item.question }}</strong><small>会话：{{ item.conversationTitle }}</small><details><summary>查看回答</summary><p>{{ item.answer }}</p></details></td>
             <td>{{ item.courseName }}<small>{{ item.studentName }}</small></td>
             <td><span class="rating-badge" :class="item.rating === 'UP' ? 'rating-up' : 'rating-down'">
               {{ item.rating === 'UP' ? '有用' : '需改进' }}</span></td>

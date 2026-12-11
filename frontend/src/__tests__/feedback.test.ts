@@ -17,7 +17,7 @@ const course: Course = {
 }
 const feedback: FeedbackRecord = {
   id: 'feedback-1', messageId: 'message-1', conversationId: 'conversation-1', conversationTitle: '进程是什么',
-  answer: '进程是程序的一次执行过程。[1]', courseId: 'course-1', courseName: '操作系统', studentName: '学生甲',
+  question: '进程和线程有什么区别？', answer: '进程是程序的一次执行过程。[1]', courseId: 'course-1', courseName: '操作系统', studentName: '学生甲',
   rating: 'DOWN', reason: 'CITATION_MISMATCH', comment: '引用没有支持结论',
   createdAt: '2026-12-11T08:00:00Z', updatedAt: '2026-12-11T08:00:00Z',
 }
@@ -34,6 +34,7 @@ describe('M5 teacher feedback records', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('进程是什么')
+    expect(wrapper.get('tbody td strong').text()).toBe('进程和线程有什么区别？')
     expect(wrapper.text()).toContain('引用没有支持结论')
     await wrapper.get('details summary').trigger('click')
     expect(wrapper.text()).toContain('进程是程序的一次执行过程。[1]')

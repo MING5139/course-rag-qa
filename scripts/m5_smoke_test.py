@@ -110,9 +110,10 @@ def main() -> None:
             conversation = request(
                 "POST", "/conversations", student_token, 201, json={"courseId": course["id"]}
             ).json()
+            question = "What is a process, and how is its address space isolated?"
             answer = request(
                 "POST", f"/conversations/{conversation['id']}/questions", student_token, 200,
-                json={"content": "What is a process, and how is its address space isolated?"},
+                json={"content": question},
             ).json()
             assistant = answer["assistantMessage"]
             assert assistant["model"] == EXPECTED_MODEL and not assistant["refusal"]
@@ -144,7 +145,11 @@ def main() -> None:
             assert records["totalElements"] == 1
             record = records["items"][0]
             assert record["messageId"] == message_id and record["answer"] == assistant["content"]
+            assert record["question"] == question
             assert record["courseName"] == course["name"] and record["studentName"]
+            unfiltered = request("GET", "/feedback", teacher_token, 200).json()
+            unfiltered_record = next(item for item in unfiltered["items"] if item["messageId"] == message_id)
+            assert unfiltered_record["question"] == question
             assert request(
                 "GET", f"/feedback?courseId={empty_course['id']}&page=0&size=20", teacher_token, 200
             ).json()["totalElements"] == 0
@@ -162,6 +167,8 @@ def main() -> None:
                 "upToDownUpdate": True,
                 "feedbackRestoredInHistory": True,
                 "teacherCourseAndRatingFilters": True,
+                "teacherUnfilteredQuery": True,
+                "precedingUserQuestionIncluded": True,
                 "teacherReadAndStudentWritePermissions": True,
                 "userMessageRejected": True,
             }, ensure_ascii=False))

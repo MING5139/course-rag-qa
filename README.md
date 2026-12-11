@@ -232,6 +232,6 @@ $env:M5_CLEANUP = '1'
 .\rag-service\.venv\Scripts\python.exe scripts/m5_smoke_test.py
 ```
 
-脚本用真实 `glm-5.4` 回答验证 UP 创建、DOWN 更新、反馈随历史恢复、教师课程/评价筛选、空课程零结果、跨角色权限和用户消息拒绝。`M5_CLEANUP=1` 会清理本次课程、资料、会话和反馈；模型名可通过 `M5_LLM_MODEL` 覆盖，数据库地址可通过 `M5_DATABASE_URL` 覆盖。
+脚本用真实 `glm-5.4` 回答验证 UP 创建、DOWN 更新、反馈随历史恢复、教师课程/评价筛选、教师无筛选查询、原始问题返回、空课程零结果、跨角色权限和用户消息拒绝。`M5_CLEANUP=1` 会清理本次课程、资料、会话和反馈；模型名可通过 `M5_LLM_MODEL` 覆盖，数据库地址可通过 `M5_DATABASE_URL` 覆盖。
 
 后端测试包含独立 Docker PostgreSQL 迁移验证，会在随机端口启动临时容器并在结束后自动删除，因此执行 `mvn test` 前需要启动 Docker Desktop。

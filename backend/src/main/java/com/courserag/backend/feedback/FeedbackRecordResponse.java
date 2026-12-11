@@ -8,6 +8,7 @@ public record FeedbackRecordResponse(
         UUID messageId,
         UUID conversationId,
         String conversationTitle,
+        String question,
         String answer,
         UUID courseId,
         String courseName,
@@ -18,12 +19,13 @@ public record FeedbackRecordResponse(
         Instant createdAt,
         Instant updatedAt
 ) {
-    public static FeedbackRecordResponse from(AnswerFeedback feedback) {
+    public static FeedbackRecordResponse from(AnswerFeedback feedback, String question) {
         var message = feedback.getMessage();
         var conversation = message.getConversation();
         var course = conversation.getCourse();
         return new FeedbackRecordResponse(
                 feedback.getId(), message.getId(), conversation.getId(), conversation.getTitle(),
+                question != null ? question : conversation.getTitle(),
                 message.getContent(), course.getId(), course.getName(), feedback.getStudent().getDisplayName(),
                 feedback.getRating(), feedback.getReason(), feedback.getComment(),
                 feedback.getCreatedAt(), feedback.getUpdatedAt());

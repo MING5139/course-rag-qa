@@ -6,6 +6,7 @@ import com.courserag.backend.common.api.PageResponse;
 import com.courserag.backend.common.security.ResourceAccessService;
 import com.courserag.backend.conversation.Conversation;
 import com.courserag.backend.conversation.Message;
+import com.courserag.backend.conversation.MessageQuestionProjection;
 import com.courserag.backend.conversation.MessageRepository;
 import com.courserag.backend.conversation.MessageRole;
 import com.courserag.backend.course.Course;
@@ -29,6 +30,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -135,6 +137,11 @@ class FeedbackServiceTest {
         ReflectionTestUtils.setField(feedback, "updatedAt", Instant.now());
         when(feedbackRepository.searchForTeacher(any(), any(), any(), any()))
                 .thenReturn(new PageImpl<>(List.of(feedback), PageRequest.of(0, 20), 1));
+        MessageQuestionProjection question = mock(MessageQuestionProjection.class);
+        when(question.getMessageId()).thenReturn(fixture.message.getId());
+        when(question.getQuestion()).thenReturn("什么是进程？");
+        when(messageRepository.findPrecedingUserQuestions(List.of(fixture.message.getId())))
+                .thenReturn(List.of(question));
 
         PageResponse<FeedbackRecordResponse> response = feedbackService.listForTeacher(
                 fixture.course.getId(), FeedbackRating.DOWN, 0, 20, AuthenticatedUser.from(fixture.teacher));
@@ -146,6 +153,7 @@ class FeedbackServiceTest {
         assertThat(response.items()).singleElement().satisfies(item -> {
             assertThat(item.courseName()).isEqualTo("操作系统");
             assertThat(item.conversationTitle()).isEqualTo("新会话");
+            assertThat(item.question()).isEqualTo("什么是进程？");
             assertThat(item.answer()).isEqualTo("助手回答");
             assertThat(item.studentName()).isEqualTo(fixture.student.getDisplayName());
         });
