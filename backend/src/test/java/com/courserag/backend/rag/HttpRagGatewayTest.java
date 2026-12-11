@@ -1,11 +1,13 @@
 package com.courserag.backend.rag;
 
+import com.courserag.backend.common.logging.RequestIdFilter;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
@@ -73,6 +75,45 @@ class HttpRagGatewayTest {
         assertThat(calls).hasValue(3);
         assertThat(token).hasValue(properties.getInternalServiceToken());
         assertThat(requestBody.get()).contains("\"processingVersion\":7");
+    }
+
+    @Test
+    void forwardsCurrentRequestIdToRagService() {
+        AtomicReference<String> requestId = new AtomicReference<>();
+        handler.set(exchange -> {
+            requestId.set(exchange.getRequestHeaders().getFirst(RequestIdFilter.HEADER));
+            exchange.getRequestBody().readAllBytes();
+            respond(exchange, 200, "{\"answer\":\"回答 [1]\",\"refusal\":false,\"model\":\"glm-test\","
+                    + "\"citations\":[{\"number\":1,\"chunkId\":\"" + UUID.randomUUID() + "\","
+                    + "\"documentId\":\"" + documentId + "\",\"documentName\":\"chapter.pdf\","
+                    + "\"location\":\"第 1 页\",\"excerpt\":\"真实原文\"}]}");
+        });
+
+        MDC.put(RequestIdFilter.MDC_KEY, "trace-2026-12-11");
+        try {
+            gateway().answer(qaCommand());
+        } finally {
+            MDC.remove(RequestIdFilter.MDC_KEY);
+        }
+
+        assertThat(requestId).hasValue("trace-2026-12-11");
+    }
+
+    @Test
+    void omitsRequestIdHeaderWhenNoTraceIsActive() {
+        AtomicReference<String> requestId = new AtomicReference<>();
+        handler.set(exchange -> {
+            requestId.set(exchange.getRequestHeaders().getFirst(RequestIdFilter.HEADER));
+            exchange.getRequestBody().readAllBytes();
+            respond(exchange, 200, "{\"answer\":\"回答 [1]\",\"refusal\":false,\"model\":\"glm-test\","
+                    + "\"citations\":[{\"number\":1,\"chunkId\":\"" + UUID.randomUUID() + "\","
+                    + "\"documentId\":\"" + documentId + "\",\"documentName\":\"chapter.pdf\","
+                    + "\"location\":\"第 1 页\",\"excerpt\":\"真实原文\"}]}");
+        });
+
+        gateway().answer(qaCommand());
+
+        assertThat(requestId.get()).isNull();
     }
 
     @Test

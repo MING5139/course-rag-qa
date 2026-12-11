@@ -12,17 +12,22 @@ import com.courserag.backend.rag.RagQaCommand;
 import com.courserag.backend.rag.RagQaResult;
 import com.courserag.backend.user.Role;
 import com.courserag.backend.user.UserAccountRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
 public class ConversationService {
+    private static final Logger log = LoggerFactory.getLogger(ConversationService.class);
+
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
     private final CourseRepository courseRepository;
@@ -93,6 +98,7 @@ public class ConversationService {
     public QuestionResponse ask(UUID conversationId, QuestionRequest request, AuthenticatedUser user) {
         requireStudent(user);
         String question = request.normalizedContent();
+        long startedAt = System.nanoTime();
         PendingQuestion pending = questionTransactions.prepare(conversationId, question, user);
         RagQaResult result;
         try {
@@ -100,14 +106,28 @@ public class ConversationService {
                     pending.courseId(), question, pending.history(), pending.readyDocumentIds()));
         } catch (RuntimeException exception) {
             questionTransactions.abandon(pending);
+            log.warn("Question failed before answering: conversationId={}, courseId={}, studentId={}, durationMs={}",
+                    conversationId, pending.courseId(), user.id(), elapsedMillis(startedAt));
             throw exception;
         }
+        QuestionResponse response;
         try {
-            return questionTransactions.complete(pending, result);
+            response = questionTransactions.complete(pending, result);
         } catch (RuntimeException exception) {
             questionTransactions.abandon(pending);
+            log.error("Question answer could not be persisted: conversationId={}, courseId={}, studentId={}",
+                    conversationId, pending.courseId(), user.id(), exception);
             throw exception;
         }
+        log.info("Question answered: conversationId={}, courseId={}, studentId={}, refusal={}, citationCount={}, "
+                        + "durationMs={}",
+                conversationId, pending.courseId(), user.id(), result.refusal(), result.citations().size(),
+                elapsedMillis(startedAt));
+        return response;
+    }
+
+    private long elapsedMillis(long startedAt) {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
     }
 
     private Course requireCourse(UUID courseId) {

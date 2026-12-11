@@ -6,6 +6,8 @@ import com.courserag.backend.common.security.ResourceAccessService;
 import com.courserag.backend.course.Course;
 import com.courserag.backend.rag.RagServiceException;
 import com.courserag.backend.rag.RagGateway;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,6 +19,8 @@ import java.util.UUID;
 
 @Service
 public class DocumentService {
+    private static final Logger log = LoggerFactory.getLogger(DocumentService.class);
+
     private final DocumentRepository documentRepository;
     private final ResourceAccessService resourceAccessService;
     private final DocumentFileValidator fileValidator;
@@ -92,6 +96,7 @@ public class DocumentService {
         try {
             ragGateway.deleteIndex(documentId);
         } catch (RagServiceException exception) {
+            log.warn("Document index deletion failed: documentId={}, teacherId={}", documentId, user.id(), exception);
             HttpStatus status = exception.isTimeout() ? HttpStatus.GATEWAY_TIMEOUT : HttpStatus.BAD_GATEWAY;
             String code = exception.isTimeout() ? "UPSTREAM_TIMEOUT" : "UPSTREAM_SERVICE_ERROR";
             throw new ApiException(status, code, exception.getSafeMessage() + "，资料尚未删除，请稍后重试");
@@ -100,9 +105,12 @@ public class DocumentService {
             documentStorage.delete(document.getStoragePath());
         } catch (ApiException exception) {
             documentRepository.markDeletionFailed(documentId, "索引已删除，但原始文件清理失败，请重试删除", Instant.now());
+            log.warn("Document file deletion failed after index removal: documentId={}, teacherId={}",
+                    documentId, user.id(), exception);
             throw exception;
         }
         documentRepository.delete(document);
         documentRepository.flush();
+        log.info("Document deleted: documentId={}, teacherId={}", documentId, user.id());
     }
 }

@@ -1,8 +1,10 @@
 package com.courserag.backend.rag;
 
+import com.courserag.backend.common.logging.RequestIdFilter;
 import com.courserag.backend.conversation.CitationResponse;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.MDC;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -39,10 +41,10 @@ public class HttpRagGateway implements RagGateway {
     public RagIndexResult index(RagIndexCommand command) {
         return withRetries(() -> {
             try {
-                ResponseEntity<RagIndexResult> response = client.post()
-                        .uri("/internal/documents/{documentId}/index", command.documentId())
-                        .header(INTERNAL_TOKEN_HEADER, properties.getInternalServiceToken())
-                        .body(command)
+                RestClient.RequestBodySpec request = client.post()
+                        .uri("/internal/documents/{documentId}/index", command.documentId());
+                applyInternalHeaders(request);
+                ResponseEntity<RagIndexResult> response = request.body(command)
                         .retrieve()
                         .toEntity(RagIndexResult.class);
                 RagIndexResult result = response.getBody();
@@ -68,11 +70,10 @@ public class HttpRagGateway implements RagGateway {
     public void deleteIndex(UUID documentId) {
         withRetries(() -> {
             try {
-                client.delete()
-                        .uri("/internal/documents/{documentId}/index", documentId)
-                        .header(INTERNAL_TOKEN_HEADER, properties.getInternalServiceToken())
-                        .retrieve()
-                        .toBodilessEntity();
+                RestClient.RequestHeadersSpec<?> request = client.delete()
+                        .uri("/internal/documents/{documentId}/index", documentId);
+                applyInternalHeaders(request);
+                request.retrieve().toBodilessEntity();
                 return null;
             } catch (RestClientResponseException exception) {
                 throw translate(exception);
@@ -89,10 +90,9 @@ public class HttpRagGateway implements RagGateway {
     @Override
     public RagQaResult answer(RagQaCommand command) {
         try {
-            RagQaResult result = client.post()
-                    .uri("/internal/qa")
-                    .header(INTERNAL_TOKEN_HEADER, properties.getInternalServiceToken())
-                    .body(command)
+            RestClient.RequestBodySpec request = client.post().uri("/internal/qa");
+            applyInternalHeaders(request);
+            RagQaResult result = request.body(command)
                     .retrieve()
                     .body(RagQaResult.class);
             validateQaResult(command, result);
@@ -105,6 +105,14 @@ public class HttpRagGateway implements RagGateway {
             boolean timeout = hasTimeoutCause(exception);
             throw new RagServiceException(timeout ? "RAG 问答服务响应超时" : "RAG 服务返回了无法解析的问答响应",
                     timeout, timeout, exception);
+        }
+    }
+
+    private void applyInternalHeaders(RestClient.RequestHeadersSpec<?> request) {
+        request.header(INTERNAL_TOKEN_HEADER, properties.getInternalServiceToken());
+        String requestId = MDC.get(RequestIdFilter.MDC_KEY);
+        if (requestId != null && !requestId.isBlank()) {
+            request.header(RequestIdFilter.HEADER, requestId);
         }
     }
 

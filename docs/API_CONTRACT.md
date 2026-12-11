@@ -1,8 +1,8 @@
-# M1–M5 API 契约
+# M1–M6 API 契约
 
 > 对应技术方案：[TECHNICAL_DESIGN.md](./TECHNICAL_DESIGN.md)
 >
-> 当前已实现：M1 认证、M2 课程与资料、M3 真实解析与 pgvector 建库、M4 可溯源问答，以及 M5 学生答案反馈和教师反馈记录。
+> 当前已实现：M1 认证、M2 课程与资料、M3 真实解析与 pgvector 建库、M4 可溯源问答、M5 学生答案反馈和教师反馈记录，以及 M6 的事务拆分、启动恢复、请求追踪与结构化日志。
 
 ## 1. 通用约定
 
@@ -328,3 +328,10 @@ RAG 服务必须在 SQL 检索时同时限定 `courseId`、Embedding 模型、�
 - 历史消息中的引用是 JSONB 快照。资料删除后旧消息仍可查看原引用，但新问答的 READY 白名单不再包含该资料。
 - 内部 LLM 错误码为 `LLM_CONFIGURATION_ERROR`、`LLM_UPSTREAM_ERROR`；密钥、请求正文和上游堆栈不返回浏览器。Spring 对外统一映射为安全的 502/504 响应。
 - 问答为有限上下文同步调用，不使用 SSE；浏览器提问请求取消默认 10 秒超时，由服务端超时和有限重试控制上限。
+
+## 8. M6 请求追踪与结构化日志
+
+- 后端 `RequestIdFilter` 为每个请求生成或复用 `X-Request-Id`（仅接受 `[A-Za-z0-9_-]{1,64}`，其余一律重新生成），写入 MDC `requestId` 并回写响应头；日志级别行统一追加 `[requestId=...]`。
+- 后端调用 RAG 内部接口时透传当前 `X-Request-Id`；RAG 服务用同名中间件接收或生成请求号，注入 `request_id` 上下文变量并回写响应头，日志行包含 `[request_id=...]`，便于两端串联同一次调用。
+- 建库、删除索引、问答、登录和资料删除记录 `key=value` 结构化日志，至少包含 `courseId/documentId/conversationId/processingVersion/chunkCount/refusal/citationCount/durationMs` 中适用的字段。
+- 日志只记录标识与计数，不记录登录密码、Bearer Token、JWT、内部服务凭证、模型密钥、完整敏感配置、提问正文和文档正文；上游异常只记录可读原因与堆栈，响应中仅返回安全文案。

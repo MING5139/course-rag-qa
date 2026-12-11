@@ -1,5 +1,6 @@
 import logging
 import secrets
+import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -13,6 +14,12 @@ from pydantic.alias_generators import to_camel
 
 from app.errors import DocumentContentError, ServiceError
 from app.indexing import IndexingService, IndexJob
+from app.logging_context import (
+    REQUEST_ID_HEADER,
+    configure_logging,
+    request_id_var,
+    resolve_request_id,
+)
 from app.qa import QaService, create_qa_service
 from app.settings import get_settings
 from app.vector_store import VectorIndexRepository
@@ -22,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def validate_settings_on_startup(_: FastAPI):
+    configure_logging()
     get_settings()
     yield
 
@@ -32,6 +40,17 @@ app = FastAPI(
     description="Internal service for document parsing, vector indexing and grounded course QA.",
     lifespan=validate_settings_on_startup,
 )
+
+
+@app.middleware("http")
+async def attach_request_id(request: Request, call_next):
+    token = request_id_var.set(resolve_request_id(request.headers.get(REQUEST_ID_HEADER)))
+    try:
+        response = await call_next(request)
+        response.headers[REQUEST_ID_HEADER] = request_id_var.get()
+        return response
+    finally:
+        request_id_var.reset(token)
 
 
 class ApiModel(BaseModel):
@@ -193,7 +212,17 @@ def index_document(
         embedding_model=request.embedding_model,
         processing_version=request.processing_version,
     )
+    started_at = time.monotonic()
     result = service.index(job)
+    logger.info(
+        "document index completed: course_id=%s document_id=%s processing_version=%s "
+        "chunk_count=%s duration_ms=%d",
+        request.course_id,
+        document_id,
+        request.processing_version,
+        result.chunk_count,
+        int((time.monotonic() - started_at) * 1000),
+    )
     return IndexResponse(
         document_id=document_id,
         status="READY",
@@ -213,11 +242,21 @@ def answer_question(
     request: QaRequest,
     service: Annotated[QaService, Depends(get_qa_service)],
 ) -> QaResponse:
+    started_at = time.monotonic()
     result = service.answer(
         request.course_id,
         request.question,
         [item.model_dump() for item in request.history],
         request.ready_document_ids,
+    )
+    logger.info(
+        "course qa completed: course_id=%s ready_documents=%d refusal=%s "
+        "citation_count=%d duration_ms=%d",
+        request.course_id,
+        len(request.ready_document_ids),
+        result["refusal"],
+        len(result["citations"]),
+        int((time.monotonic() - started_at) * 1000),
     )
     return QaResponse(**result)
 
@@ -232,5 +271,6 @@ def delete_document_index(
     document_id: uuid.UUID,
     service: Annotated[IndexingService, Depends(get_indexing_service)],
 ) -> Response:
-    service.store.delete(document_id)
+    deleted = service.store.delete(document_id)
+    logger.info("document index deleted: document_id=%s deleted_chunks=%d", document_id, deleted)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 @Service
 public class DocumentProcessingService {
@@ -36,22 +37,28 @@ public class DocumentProcessingService {
         if (documentRepository.markParsing(documentId, processingVersion, Instant.now()) != 1) {
             return;
         }
+        long startedAt = System.nanoTime();
+        UUID courseId = null;
         try {
             Optional<DocumentProcessingSnapshot> snapshot = documentRepository
                     .findProcessingSnapshot(documentId, processingVersion);
             if (snapshot.isEmpty()) {
                 return;
             }
+            courseId = snapshot.get().courseId();
             RagIndexCommand command = toCommand(snapshot.get(), processingVersion);
             RagIndexResult result = ragGateway.index(command);
             if (!command.embeddingModel().equals(result.embeddingModel())) {
                 throw new RagServiceException("建库使用的 Embedding 模型与当前配置不一致", false, false, null);
             }
             documentRepository.markReady(documentId, processingVersion, result.chunkCount(), Instant.now());
+            log.info("Document indexing completed: courseId={}, documentId={}, processingVersion={}, "
+                            + "chunkCount={}, durationMs={}",
+                    courseId, documentId, processingVersion, result.chunkCount(), elapsedMillis(startedAt));
         } catch (RagServiceException exception) {
-            fail(documentId, processingVersion, exception.getSafeMessage(), exception);
+            fail(documentId, courseId, processingVersion, exception.getSafeMessage(), exception, startedAt);
         } catch (RuntimeException exception) {
-            fail(documentId, processingVersion, "资料处理失败，请重新解析", exception);
+            fail(documentId, courseId, processingVersion, "资料处理失败，请重新解析", exception, startedAt);
         }
     }
 
@@ -61,10 +68,15 @@ public class DocumentProcessingService {
                 snapshot.originalName(), snapshot.contentHash(), properties.getEmbeddingModel(), processingVersion);
     }
 
-    private void fail(UUID documentId, long processingVersion, String reason, Exception exception) {
+    private void fail(UUID documentId, UUID courseId, long processingVersion, String reason,
+                      Exception exception, long startedAt) {
         String safeReason = reason.length() > 1000 ? reason.substring(0, 1000) : reason;
         documentRepository.markFailed(documentId, processingVersion, safeReason, Instant.now());
-        log.error("Document indexing failed: documentId={}, processingVersion={}",
-                documentId, processingVersion, exception);
+        log.error("Document indexing failed: courseId={}, documentId={}, processingVersion={}, durationMs={}",
+                courseId, documentId, processingVersion, elapsedMillis(startedAt), exception);
+    }
+
+    private long elapsedMillis(long startedAt) {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
     }
 }

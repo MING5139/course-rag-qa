@@ -3,13 +3,19 @@ package com.courserag.backend.auth;
 import com.courserag.backend.common.api.ApiException;
 import com.courserag.backend.user.UserAccount;
 import com.courserag.backend.user.UserAccountRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Optional;
+
 @Service
 public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     private final UserAccountRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -24,14 +30,17 @@ public class AuthService {
     @Transactional(readOnly = true)
     public AuthResponse login(LoginRequest request) {
         String username = request.username().trim();
-        UserAccount user = userRepository.findByUsername(username)
-                .orElseThrow(this::invalidCredentials);
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        Optional<UserAccount> account = userRepository.findByUsername(username);
+        if (account.isEmpty() || !passwordEncoder.matches(request.password(), account.get().getPasswordHash())) {
+            log.info("Login failed: username={}", username);
             throw invalidCredentials();
         }
+        UserAccount user = account.get();
         if (!user.isEnabled()) {
+            log.info("Login rejected: username={}, userId={}, reason=account_disabled", username, user.getId());
             throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_DISABLED", "账号已被禁用");
         }
+        log.info("Login succeeded: userId={}, username={}, role={}", user.getId(), username, user.getRole());
         return AuthResponse.bearer(jwtService.generateToken(user), UserResponse.from(user));
     }
 

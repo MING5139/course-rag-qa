@@ -17,7 +17,10 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
 
     List<Document> findByCourseIdAndStatusOrderByCreatedAtAsc(UUID courseId, DocumentStatus status);
 
-    List<Document> findByStatusInAndUpdatedAtBefore(Collection<DocumentStatus> statuses, Instant updatedBefore);
+    @Query("select d from Document d join fetch d.course " +
+            "where d.status in :statuses and d.updatedAt < :updatedBefore order by d.updatedAt asc")
+    List<Document> findByStatusInAndUpdatedAtBefore(@Param("statuses") Collection<DocumentStatus> statuses,
+                                                    @Param("updatedBefore") Instant updatedBefore);
 
     long countByCourseId(UUID courseId);
 
