@@ -18,6 +18,7 @@ class InMemoryVectorStore:
     def __init__(self) -> None:
         self.state: dict[uuid.UUID, tuple[int, str, str, int]] = {}
         self.chunks: dict[uuid.UUID, list] = {}
+        self.course_ids: dict[uuid.UUID, uuid.UUID] = {}
         self.replaced_jobs: list[IndexJob] = []
 
     def find_idempotent(self, job: IndexJob, model: str, dimension: int) -> IndexResult | None:
@@ -35,12 +36,31 @@ class InMemoryVectorStore:
                     raise ModelConflictError("课程索引模型或维度不一致")
         self.chunks[job.document_id] = list(chunks)
         self.state[job.document_id] = (job.processing_version, job.content_hash, model, dimension)
+        self.course_ids[job.document_id] = job.course_id
         self.replaced_jobs.append(job)
         return IndexResult(len(chunks), model, dimension)
 
     def delete(self, document_id: uuid.UUID) -> int:
         self.state.pop(document_id, None)
+        self.course_ids.pop(document_id, None)
         return len(self.chunks.pop(document_id, []))
+
+    def list_index_states(self, limit: int) -> list[dict]:
+        states = []
+        for document_id, state in list(self.state.items())[:limit]:
+            chunk_count = len(self.chunks[document_id])
+            states.append(
+                {
+                    "documentId": str(document_id),
+                    "courseId": str(self.course_ids[document_id]),
+                    "processingVersion": state[0],
+                    "embeddingModel": state[2],
+                    "vectorDimension": state[3],
+                    "chunkCount": chunk_count,
+                    "storedChunkCount": chunk_count,
+                }
+            )
+        return states
 
 
 @pytest.fixture
@@ -235,3 +255,39 @@ def test_delete_contract_is_idempotent_and_requires_token(service_context) -> No
     assert client.delete(path).status_code == 401
     assert client.delete(path, headers=TOKEN_HEADER).status_code == 204
     assert client.delete(path, headers=TOKEN_HEADER).status_code == 204
+
+
+def test_index_state_lists_indexed_documents_and_requires_token(service_context, tmp_path) -> None:
+    client, _store = service_context
+    document_id = uuid.uuid4()
+    document = tmp_path / "chapter.pdf"
+    write_pdf(document)
+    payload = index_payload(document_id, document)
+
+    assert client.get("/internal/documents/index-state").status_code == 401
+
+    indexed = client.post(
+        f"/internal/documents/{document_id}/index", headers=TOKEN_HEADER, json=payload
+    )
+    states = client.get("/internal/documents/index-state", headers=TOKEN_HEADER)
+
+    assert states.status_code == 200
+    assert states.json() == {
+        "truncated": False,
+        "states": [
+            {
+                "documentId": str(document_id),
+                "courseId": payload["courseId"],
+                "processingVersion": 0,
+                "embeddingModel": "hashing-local-v1",
+                "vectorDimension": 64,
+                "chunkCount": indexed.json()["chunkCount"],
+                "storedChunkCount": indexed.json()["chunkCount"],
+            }
+        ],
+    }
+
+    client.delete(f"/internal/documents/{document_id}/index", headers=TOKEN_HEADER)
+    emptied = client.get("/internal/documents/index-state", headers=TOKEN_HEADER)
+
+    assert emptied.json()["states"] == []

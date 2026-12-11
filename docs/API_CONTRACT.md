@@ -298,6 +298,7 @@ RAG 服务必须在 SQL 检索时同时限定 `courseId`、Embedding 模型、�
 - 所有异步更新同时匹配资料 ID、处理版本和当前状态，旧任务或重复任务不得覆盖新版本结果。
 - 启动时扫描全部 `PENDING/PARSING` 资料：重试次数未达上限时提升处理版本并重新入队，达到上限时标记为 `FAILED` 并给出可读原因，避免无限重试；运行期间每 10 分钟扫描超过 15 分钟未更新的同类资料。启动时同时清除中断的提问标记，并删除没有对应回答的用户消息。
 - 建库调用对连接/读取超时和 5xx 做有限重试；最终失败保存可读的 `failureReason`。删除索引失败时保留资料并返回 502/504，文件删除失败时保留 FAILED 记录供重试。
+- 每 30 分钟（启动 2 分钟后首次执行，间隔由 `app.documents.consistency-check-interval-ms` 配置）比对业务资料与 RAG 索引状态：业务记录已不存在或资料为 `FAILED` 的残留索引会自动删除，删除失败保留并在下次检查重试；`READY` 资料缺少索引或分段数不一致时只记录告警，由教师重新解析修复；`PENDING/PARSING` 资料不参与清理，避免影响进行中的建库。
 
 ### 6.4 M3 真实解析与向量索引
 
@@ -305,6 +306,7 @@ RAG 服务必须在 SQL 检索时同时限定 `courseId`、Embedding 模型、�
 - 建库请求的 `storagePath` 必须是绝对路径且文件可读；配置 `RAG_STORAGE_ROOT` 后，路径必须位于该目录内，否则返回 422 `DOCUMENT_CONTENT_INVALID`。
 - `DELETE /internal/documents/{documentId}/index`：在同一事务中删除知识分段和索引状态，无论原先是否存在均返回 204。
 - 两个端点要求 `X-Internal-Service-Token`；错误凭证返回 401。后端默认读取超时为 120 秒，对连接/读取超时与 5xx 做有限重试，非重试型 422 直接映射为安全失败原因。
+- `GET /internal/documents/index-state`：返回当前全部索引状态（`documentId/courseId/processingVersion/embeddingModel/vectorDimension/chunkCount/storedChunkCount`）与 `truncated` 标记，供后端做一致性检查；同样要求内部凭证。
 - 来源位置 JSON 字段为 `sourceType/pageNumber/slideNumber/heading/headingLevel/paragraphStart/paragraphEnd`，按格式保留适用字段，不为 DOCX 伪造页码。
 - 默认 `hashing-local-v1` 是确定性功能测试提供方，不具备语义能力；真实语义建库需配置 OpenAI 兼容 Embedding API，并保证后端与 RAG 的模型标识一致。
 

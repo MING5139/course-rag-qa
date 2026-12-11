@@ -118,6 +118,37 @@ class VectorIndexRepository:
                 (document_id,),
             ).fetchone()[0]
 
+    def list_index_states(self, limit: int) -> list[dict[str, Any]]:
+        try:
+            with psycopg.connect(psycopg_dsn(self.database_url)) as connection:
+                rows = connection.execute(
+                    """
+                    SELECT s.document_id, s.course_id, s.processing_version, s.embedding_model,
+                           s.vector_dimension, s.chunk_count, count(c.chunk_id)
+                    FROM rag.document_index_state s
+                    LEFT JOIN rag.document_chunks c ON c.document_id = s.document_id
+                    GROUP BY s.document_id, s.course_id, s.processing_version, s.embedding_model,
+                             s.vector_dimension, s.chunk_count
+                    ORDER BY s.document_id
+                    LIMIT %s
+                    """,
+                    (limit,),
+                ).fetchall()
+        except psycopg.Error as exception:
+            raise self._storage_error(exception) from exception
+        return [
+            {
+                "documentId": str(row[0]),
+                "courseId": str(row[1]),
+                "processingVersion": row[2],
+                "embeddingModel": row[3],
+                "vectorDimension": row[4],
+                "chunkCount": row[5],
+                "storedChunkCount": row[6],
+            }
+            for row in rows
+        ]
+
     def fetch_chunks(self, document_id: uuid.UUID) -> list[dict[str, Any]]:
         with psycopg.connect(psycopg_dsn(self.database_url)) as connection:
             rows = connection.execute(

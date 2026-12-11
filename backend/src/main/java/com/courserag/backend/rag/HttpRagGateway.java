@@ -108,6 +108,29 @@ public class HttpRagGateway implements RagGateway {
         }
     }
 
+    @Override
+    public RagIndexStates indexStates() {
+        return withRetries(() -> {
+            try {
+                RestClient.RequestHeadersSpec<?> request = client.get().uri("/internal/documents/index-state");
+                applyInternalHeaders(request);
+                RagIndexStates states = request.retrieve().body(RagIndexStates.class);
+                if (states == null || states.states() == null) {
+                    throw new RagServiceException("RAG 服务返回了无效的索引状态", false, false, null);
+                }
+                return states;
+            } catch (RestClientResponseException exception) {
+                throw translate(exception);
+            } catch (ResourceAccessException exception) {
+                throw translate(exception);
+            } catch (RestClientException exception) {
+                boolean timeout = hasTimeoutCause(exception);
+                throw new RagServiceException(timeout ? "RAG 服务响应超时" : "RAG 服务返回了无法解析的索引状态",
+                        timeout, timeout, exception);
+            }
+        });
+    }
+
     private void applyInternalHeaders(RestClient.RequestHeadersSpec<?> request) {
         request.header(INTERNAL_TOKEN_HEADER, properties.getInternalServiceToken());
         String requestId = MDC.get(RequestIdFilter.MDC_KEY);

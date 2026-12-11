@@ -46,6 +46,8 @@ app:
     stale-after: ${DOCUMENT_STALE_AFTER:PT15M}
     recovery-interval-ms: ${DOCUMENT_RECOVERY_INTERVAL_MS:600000}
     max-recovery-attempts: ${DOCUMENT_MAX_RECOVERY_ATTEMPTS:3}
+    consistency-check-interval-ms: ${DOCUMENT_CONSISTENCY_CHECK_INTERVAL_MS:1800000}
+    consistency-check-initial-delay-ms: ${DOCUMENT_CONSISTENCY_CHECK_INITIAL_DELAY_MS:120000}
   conversations:
     question-timeout: ${CONVERSATION_QUESTION_TIMEOUT:PT5M}
   rate-limit:

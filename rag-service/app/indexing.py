@@ -36,6 +36,8 @@ class VectorStore(Protocol):
 
     def delete(self, document_id: uuid.UUID) -> int: ...
 
+    def list_index_states(self, limit: int) -> list[dict]: ...
+
 
 class IndexingService:
     def __init__(

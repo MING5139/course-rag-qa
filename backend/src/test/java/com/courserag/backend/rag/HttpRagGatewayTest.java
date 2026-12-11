@@ -251,6 +251,29 @@ class HttpRagGatewayTest {
         assertThat(calls).hasValue(1);
     }
 
+    @Test
+    void readsIndexStatesWithInternalToken() {
+        AtomicReference<String> token = new AtomicReference<>();
+        handler.set(exchange -> {
+            token.set(exchange.getRequestHeaders().getFirst(HttpRagGateway.INTERNAL_TOKEN_HEADER));
+            respond(exchange, 200, "{\"truncated\":false,\"states\":[{\"documentId\":\"" + documentId + "\","
+                    + "\"courseId\":\"" + UUID.randomUUID() + "\",\"processingVersion\":2,"
+                    + "\"embeddingModel\":\"hashing-local-v1\",\"vectorDimension\":64,"
+                    + "\"chunkCount\":5,\"storedChunkCount\":4}]}");
+        });
+
+        RagIndexStates states = gateway().indexStates();
+
+        assertThat(token).hasValue(properties.getInternalServiceToken());
+        assertThat(states.truncated()).isFalse();
+        assertThat(states.states()).singleElement().satisfies(state -> {
+            assertThat(state.documentId()).isEqualTo(documentId);
+            assertThat(state.processingVersion()).isEqualTo(2);
+            assertThat(state.chunkCount()).isEqualTo(5);
+            assertThat(state.storedChunkCount()).isEqualTo(4);
+        });
+    }
+
     private RagQaCommand qaCommand() {
         return new RagQaCommand(UUID.randomUUID(), "什么是进程？",
                 java.util.List.of(new RagHistoryMessage("USER", "之前的问题")), java.util.List.of(documentId));

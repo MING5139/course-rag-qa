@@ -150,6 +150,36 @@ def test_vector_replace_is_idempotent_versioned_and_delete_removes_results(
     ) == []
 
 
+def test_index_states_report_recorded_and_stored_chunk_counts(
+    repository: VectorIndexRepository,
+) -> None:
+    course_id = uuid.uuid4()
+    document_id = uuid.uuid4()
+    repository.replace(
+        job(document_id, course_id),
+        "test-model-v1",
+        4,
+        [chunk(0, "Processes manage execution."), chunk(1, "Files store data.")],
+        [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]],
+    )
+
+    states = {state["documentId"]: state for state in repository.list_index_states(100)}
+
+    assert states[str(document_id)] == {
+        "documentId": str(document_id),
+        "courseId": str(course_id),
+        "processingVersion": 0,
+        "embeddingModel": "test-model-v1",
+        "vectorDimension": 4,
+        "chunkCount": 2,
+        "storedChunkCount": 2,
+    }
+
+    assert repository.delete(document_id) == 2
+    remaining = {state["documentId"] for state in repository.list_index_states(100)}
+    assert str(document_id) not in remaining
+
+
 def test_course_model_conflict_and_failed_replace_preserve_existing_index(
     repository: VectorIndexRepository,
 ) -> None:

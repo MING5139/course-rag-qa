@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     chunk_size_chars: int = Field(default=600, ge=100, le=2000)
     chunk_overlap_chars: int = Field(default=100, ge=0, le=500)
     chunk_min_chars: int = Field(default=20, ge=1, le=500)
+    index_state_max_documents: int = Field(default=1000, ge=1, le=10000)
 
     @model_validator(mode="after")
     def validate_internal_service_token(self) -> "Settings":

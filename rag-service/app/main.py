@@ -81,6 +81,21 @@ class IndexResponse(ApiModel):
     vector_dimension: int
 
 
+class IndexStateResponse(ApiModel):
+    document_id: uuid.UUID
+    course_id: uuid.UUID
+    processing_version: int
+    embedding_model: str
+    vector_dimension: int
+    chunk_count: int
+    stored_chunk_count: int
+
+
+class IndexStateListResponse(ApiModel):
+    states: list[IndexStateResponse]
+    truncated: bool
+
+
 class QaHistoryMessage(ApiModel):
     role: Literal["USER", "ASSISTANT"]
     content: str = Field(min_length=1, max_length=4000)
@@ -285,3 +300,19 @@ def delete_document_index(
     deleted = service.store.delete(document_id)
     logger.info("document index deleted: document_id=%s deleted_chunks=%d", document_id, deleted)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@app.get(
+    "/internal/documents/index-state",
+    response_model=IndexStateListResponse,
+    dependencies=[Depends(require_internal_service_token)],
+    tags=["document indexing"],
+)
+def list_index_states(
+    service: Annotated[IndexingService, Depends(get_indexing_service)],
+) -> IndexStateListResponse:
+    limit = get_settings().index_state_max_documents
+    states = service.store.list_index_states(limit)
+    truncated = len(states) >= limit
+    logger.info("index state listed: state_count=%d truncated=%s", len(states), truncated)
+    return IndexStateListResponse(states=states, truncated=truncated)
