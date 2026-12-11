@@ -186,6 +186,14 @@ describe('M1 authentication flow', () => {
     expect(wrapper.text()).toContain('账号已被禁用')
   })
 
+  it('links teachers to feedback records without disabled navigation placeholders', async () => {
+    const wrapper = await login(teacherResponse)
+
+    const feedbackLink = wrapper.get('a[href="/teacher/feedback"]')
+    expect(feedbackLink.text()).toBe('反馈记录')
+    expect(wrapper.find('.nav-disabled').exists()).toBe(false)
+  })
+
   it('logs out and removes the saved token', async () => {
     const wrapper = await login(teacherResponse)
 

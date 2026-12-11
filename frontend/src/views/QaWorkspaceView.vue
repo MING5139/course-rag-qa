@@ -8,9 +8,10 @@ import {
   createConversation,
   listConversations,
   listMessages,
+  submitFeedback,
 } from '../lib/conversations'
 import type { Course } from '../types/course'
-import type { Citation, Conversation, ConversationMessage } from '../types/conversation'
+import type { Citation, Conversation, ConversationMessage, FeedbackReason } from '../types/conversation'
 
 const route = useRoute()
 const router = useRouter()
@@ -27,6 +28,12 @@ const messageLoading = ref(false)
 const sending = ref(false)
 const creating = ref(false)
 const errorMessage = ref('')
+const feedbackNotice = ref('')
+const feedbackError = ref('')
+const feedbackTarget = ref<ConversationMessage | null>(null)
+const feedbackReason = ref<FeedbackReason>('INACCURATE')
+const feedbackComment = ref('')
+const feedbackPendingId = ref<string | null>(null)
 const messageList = ref<HTMLElement | null>(null)
 let conversationRequest = 0
 let messageRequest = 0
@@ -155,6 +162,48 @@ async function sendQuestion(): Promise<void> {
   }
 }
 
+async function rateUp(message: ConversationMessage): Promise<void> {
+  await saveFeedback(message, { rating: 'UP', reason: null, comment: null })
+}
+
+function openDownFeedback(message: ConversationMessage): void {
+  if (feedbackPendingId.value) return
+  feedbackTarget.value = message
+  feedbackReason.value = message.feedback?.rating === 'DOWN' && message.feedback.reason
+    ? message.feedback.reason
+    : 'INACCURATE'
+  feedbackComment.value = message.feedback?.rating === 'DOWN' ? message.feedback.comment ?? '' : ''
+  feedbackError.value = ''
+}
+
+async function submitDownFeedback(): Promise<void> {
+  if (!feedbackTarget.value) return
+  await saveFeedback(feedbackTarget.value, {
+    rating: 'DOWN', reason: feedbackReason.value, comment: feedbackComment.value.trim() || null,
+  })
+}
+
+async function saveFeedback(
+  message: ConversationMessage,
+  payload: { rating: 'UP' | 'DOWN'; reason: FeedbackReason | null; comment: string | null },
+): Promise<void> {
+  if (feedbackPendingId.value) return
+  feedbackPendingId.value = message.id
+  feedbackNotice.value = ''
+  feedbackError.value = ''
+  try {
+    message.feedback = await submitFeedback(message.id, payload)
+    feedbackNotice.value = payload.rating === 'UP' ? '已记录：这个回答对你有帮助。' : '已保存改进建议，教师端可查看。'
+    feedbackTarget.value = null
+  } catch (error) {
+    const text = apiErrorMessage(error, '反馈保存失败，请稍后重试')
+    if (feedbackTarget.value) feedbackError.value = text
+    else errorMessage.value = text
+  } finally {
+    feedbackPendingId.value = null
+  }
+}
+
 function handleEnter(event: KeyboardEvent): void {
   if (!event.isComposing) void sendQuestion()
 }
@@ -183,7 +232,7 @@ onMounted(loadCourses)
   <section class="workspace-section qa-section">
     <div class="section-heading">
       <div>
-        <p class="eyebrow">M4 · 可溯源课程问答</p>
+        <p class="eyebrow">M4–M5 · 可溯源问答与学生反馈</p>
         <h1>智能问答</h1>
         <p>答案仅依据当前课程的可用资料生成，引用可展开查看真实原文。</p>
       </div>
@@ -194,6 +243,7 @@ onMounted(loadCourses)
     </div>
 
     <div v-if="errorMessage" class="error-banner" role="alert">{{ errorMessage }}</div>
+    <div v-if="feedbackNotice" class="success-banner" role="status">{{ feedbackNotice }}</div>
     <div v-if="loading" class="empty-state" role="status">正在加载课程与会话…</div>
     <div v-else-if="!courses.length" class="empty-state">
       <h2>暂无可提问课程</h2><p>教师创建课程后会显示在这里。</p>
@@ -243,7 +293,19 @@ onMounted(loadCourses)
                   <span>[{{ citation.number }}]</span> {{ citation.documentName }} · {{ citation.location }}
                 </button>
               </div>
-              <small v-if="message.model" class="message-model">{{ message.model }}</small>
+              <div v-if="message.role === 'ASSISTANT'" class="message-footer">
+                <small v-if="message.model" class="message-model">{{ message.model }}</small>
+                <div class="feedback-actions" aria-label="评价回答">
+                  <button type="button" class="feedback-button" :class="{ active: message.feedback?.rating === 'UP' }"
+                          :aria-pressed="message.feedback?.rating === 'UP'" :aria-label="`回答有用 ${message.id}`"
+                          :data-test="`feedback-up-${message.id}`" :disabled="feedbackPendingId !== null"
+                          @click="rateUp(message)">{{ message.feedback?.rating === 'UP' ? '已评价有用' : '有用' }}</button>
+                  <button type="button" class="feedback-button" :class="{ active: message.feedback?.rating === 'DOWN' }"
+                          :aria-pressed="message.feedback?.rating === 'DOWN'" :aria-label="`回答需改进 ${message.id}`"
+                          :data-test="`feedback-down-${message.id}`" :disabled="feedbackPendingId !== null"
+                          @click="openDownFeedback(message)">{{ message.feedback?.rating === 'DOWN' ? '已评价需改进' : '需改进' }}</button>
+                </div>
+              </div>
             </article>
             <div v-if="sending" class="qa-pending" role="status">正在检索资料并生成可校验答案…</div>
           </div>
@@ -263,6 +325,33 @@ onMounted(loadCourses)
         </div>
       </div>
     </template>
+
+    <div v-if="feedbackTarget" class="feedback-backdrop" @click.self="feedbackTarget = null">
+      <form class="feedback-dialog" data-test="down-feedback-form" role="dialog" aria-modal="true"
+            aria-labelledby="feedback-dialog-title" @submit.prevent="submitDownFeedback" @keydown.esc="feedbackTarget = null">
+        <div class="feedback-dialog-heading">
+          <div><p class="eyebrow">答案评价</p><h2 id="feedback-dialog-title">这个回答哪里需要改进？</h2></div>
+          <button class="secondary-button" type="button" aria-label="关闭反馈" @click="feedbackTarget = null">关闭</button>
+        </div>
+        <label class="form-field" for="down-reason"><span>主要原因</span>
+          <select id="down-reason" v-model="feedbackReason" required autofocus>
+            <option value="INACCURATE">回答不准确</option><option value="NOT_ANSWERED">未回答问题</option>
+            <option value="CITATION_MISMATCH">引用不匹配</option><option value="OTHER">其他</option>
+          </select>
+        </label>
+        <label class="form-field" for="down-comment"><span>补充说明（可选）</span>
+          <textarea id="down-comment" v-model="feedbackComment" maxlength="1000" rows="4"
+                    placeholder="例如：答案与引用原文的含义不一致" />
+        </label>
+        <div v-if="feedbackError" class="error-banner" role="alert">{{ feedbackError }}</div>
+        <div class="question-actions">
+          <span>{{ feedbackComment.length }} / 1000</span>
+          <button class="primary-button" data-test="save-down-feedback" type="submit" :disabled="feedbackPendingId !== null">
+            {{ feedbackPendingId ? '正在保存…' : '保存反馈' }}
+          </button>
+        </div>
+      </form>
+    </div>
 
     <div v-if="selectedCitation" class="citation-backdrop" @click.self="selectedCitation = null">
       <aside class="citation-drawer" role="dialog" aria-modal="true" aria-label="引用原文">

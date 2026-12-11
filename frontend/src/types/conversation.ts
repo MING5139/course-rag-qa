@@ -18,6 +18,34 @@ export interface Conversation {
 
 export type MessageRole = 'USER' | 'ASSISTANT'
 
+export type FeedbackRating = 'UP' | 'DOWN'
+export type FeedbackReason = 'INACCURATE' | 'NOT_ANSWERED' | 'CITATION_MISMATCH' | 'OTHER'
+
+export interface AnswerFeedback {
+  messageId: string
+  rating: FeedbackRating
+  reason: FeedbackReason | null
+  comment: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface FeedbackPayload {
+  rating: FeedbackRating
+  reason: FeedbackReason | null
+  comment: string | null
+}
+
+export interface FeedbackRecord extends AnswerFeedback {
+  id: string
+  conversationId: string
+  conversationTitle: string
+  answer: string
+  courseId: string
+  courseName: string
+  studentName: string
+}
+
 export interface ConversationMessage {
   id: string
   conversationId: string
@@ -27,6 +55,7 @@ export interface ConversationMessage {
   model: string | null
   refusal: boolean
   createdAt: string
+  feedback: AnswerFeedback | null
 }
 
 export interface QuestionResult {

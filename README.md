@@ -2,7 +2,7 @@
 
 本仓库采用 Vue 3、Spring Boot 和 Python FastAPI 三个应用，并使用 PostgreSQL 16 + pgvector 保存业务数据与向量索引。
 
-**当前进度：M1、M2、M3、M4 已完成。** 已支持真实登录、课程管理、PDF/DOCX/PPTX 上传、真实解析与结构化分段、可配置 Embedding、PostgreSQL/pgvector 向量索引，以及基于 READY 资料的 `glm-5.4` 课程问答、连续追问、引用原文、依据不足拒答和历史恢复。M5 的答案反馈尚未开放。
+**当前进度：M1、M2、M3、M4、M5 已完成。** 已支持真实登录、课程管理、三类资料真实解析与 pgvector 建库、基于 READY 资料的 `glm-5.4` 可溯源问答、连续追问、拒答、历史恢复，以及学生“有用/需改进”反馈、原因与说明、教师课程范围反馈记录。
 
 ## 本机已验证工具链
 
@@ -143,7 +143,7 @@ pnpm dev
 - `backend/.env.example`：后端模型配置示例；从 `backend` 目录启动时会自动读取同目录 `.env`。
 - `frontend/.env.example`：前端 API 地址示例。
 - `rag-service/.env.example`：RAG 数据库及模型配置示例。
-- `docs/API_CONTRACT.md`：M1–M4 已实现的认证、课程、资料、建库、会话、问答、引用与拒答契约；答案反馈属于 M5。
+- `docs/API_CONTRACT.md`：M1–M5 已实现的认证、课程、资料、建库、问答、引用、反馈与教师查询契约。
 
 需要覆盖默认值时设置对应环境变量；Docker Compose 可读取根目录 `.env`。从 `backend` 目录启动时 Spring Boot 会读取 `backend/.env`，进程环境变量仍可覆盖；前端变量在各自终端或进程环境中配置。真实模型密钥只能放在本地 `.env`，该文件已被 Git 忽略。
 
@@ -165,7 +165,7 @@ cd ..
 ./scripts/dev-up.ps1
 ```
 
-当前 M1–M4 已完成：真实认证、角色与资源归属、课程 CRUD、三类文件真实解析与向量建库、READY 白名单检索、真实大模型生成、引用编号校验、统一拒答、会话与 JSONB 引用快照持久化，以及学生问答和历史恢复页面均已接通。M5 将开放答案反馈与教师反馈记录。
+当前 M1–M5 已完成：真实认证、课程与资料管理、向量建库、READY 白名单检索、真实大模型生成、引用校验、拒答、会话与引用快照、学生反馈和教师反馈记录均已接通。M6 将开展事务与连接池加固、频率限制、Playwright 端到端测试和人工问答评测。
 
 ### M2 真实联调冒烟
 
@@ -220,5 +220,18 @@ $env:M4_CLEANUP = '1'
 ```
 
 脚本生成并上传真实 PDF，通过浏览器 API 验证正常引用回答、连续追问、资料外拒答、无 READY 资料的跨课程隔离、教师只读与学生提问权限、六条消息和 JSONB 引用快照恢复，以及资料删除后旧引用保留而新提问拒答。`M4_CLEANUP=1` 在成功或失败后清理本次生成的数据；排查故障时可设为 `0` 保留现场。模型名可通过 `M4_LLM_MODEL` 覆盖，脚本不会读取或打印 API Key。
+
+### M5 真实反馈联调
+
+沿用 M4 的真实模型配置并启动后端和 RAG 后运行：
+
+```powershell
+$env:M5_TEACHER_PASSWORD = 'TeacherDemo123!'
+$env:M5_STUDENT_PASSWORD = 'StudentDemo123!'
+$env:M5_CLEANUP = '1'
+.\rag-service\.venv\Scripts\python.exe scripts/m5_smoke_test.py
+```
+
+脚本用真实 `glm-5.4` 回答验证 UP 创建、DOWN 更新、反馈随历史恢复、教师课程/评价筛选、空课程零结果、跨角色权限和用户消息拒绝。`M5_CLEANUP=1` 会清理本次课程、资料、会话和反馈；模型名可通过 `M5_LLM_MODEL` 覆盖，数据库地址可通过 `M5_DATABASE_URL` 覆盖。
 
 后端测试包含独立 Docker PostgreSQL 迁移验证，会在随机端口启动临时容器并在结束后自动删除，因此执行 `mvn test` 前需要启动 Docker Desktop。

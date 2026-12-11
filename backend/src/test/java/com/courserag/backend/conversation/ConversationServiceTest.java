@@ -8,6 +8,9 @@ import com.courserag.backend.course.CourseRepository;
 import com.courserag.backend.document.Document;
 import com.courserag.backend.document.DocumentRepository;
 import com.courserag.backend.document.DocumentStatus;
+import com.courserag.backend.feedback.AnswerFeedback;
+import com.courserag.backend.feedback.AnswerFeedbackRepository;
+import com.courserag.backend.feedback.FeedbackRating;
 import com.courserag.backend.rag.RagGateway;
 import com.courserag.backend.rag.RagQaCommand;
 import com.courserag.backend.rag.RagQaResult;
@@ -46,6 +49,7 @@ class ConversationServiceTest {
     @Mock DocumentRepository documentRepository;
     @Mock ResourceAccessService resourceAccessService;
     @Mock RagGateway ragGateway;
+    @Mock AnswerFeedbackRepository feedbackRepository;
     @InjectMocks ConversationService conversationService;
 
     @Test
@@ -193,6 +197,31 @@ class ConversationServiceTest {
                 .isInstanceOfSatisfying(ApiException.class, exception ->
                         assertThat(exception.getCode()).isEqualTo("RESOURCE_ACCESS_DENIED"));
         verify(ragGateway, never()).answer(any());
+    }
+
+    @Test
+    void historyRestoresFeedbackForAssistantMessage() {
+        UserAccount student = user(Role.STUDENT);
+        Conversation conversation = conversation(student, course(user(Role.TEACHER)));
+        Message question = Message.user(conversation, "进程是什么？");
+        Message answer = Message.assistant(conversation, "回答 [1]", List.of(), "glm-test", false);
+        for (Message message : List.of(question, answer)) {
+            ReflectionTestUtils.setField(message, "id", UUID.randomUUID());
+            ReflectionTestUtils.setField(message, "createdAt", Instant.now());
+        }
+        AnswerFeedback feedback = AnswerFeedback.create(answer, student, FeedbackRating.UP, null, null);
+        ReflectionTestUtils.setField(feedback, "createdAt", Instant.now());
+        ReflectionTestUtils.setField(feedback, "updatedAt", Instant.now());
+        when(messageRepository.findByConversationIdOrderByCreatedAtAscIdAsc(conversation.getId()))
+                .thenReturn(List.of(question, answer));
+        when(feedbackRepository.findByMessageConversationId(conversation.getId())).thenReturn(List.of(feedback));
+
+        List<MessageResponse> response = conversationService.messages(
+                conversation.getId(), AuthenticatedUser.from(student));
+
+        assertThat(response.get(0).feedback()).isNull();
+        assertThat(response.get(1).feedback().rating()).isEqualTo(FeedbackRating.UP);
+        assertThat(response.get(1).feedback().messageId()).isEqualTo(answer.getId());
     }
 
     private UserAccount user(Role role) {

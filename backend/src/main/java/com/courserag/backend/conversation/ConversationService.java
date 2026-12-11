@@ -8,6 +8,8 @@ import com.courserag.backend.course.CourseRepository;
 import com.courserag.backend.document.Document;
 import com.courserag.backend.document.DocumentRepository;
 import com.courserag.backend.document.DocumentStatus;
+import com.courserag.backend.feedback.AnswerFeedbackRepository;
+import com.courserag.backend.feedback.FeedbackResponse;
 import com.courserag.backend.rag.RagGateway;
 import com.courserag.backend.rag.RagHistoryMessage;
 import com.courserag.backend.rag.RagQaCommand;
@@ -22,7 +24,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class ConversationService {
@@ -35,6 +40,7 @@ public class ConversationService {
     private final DocumentRepository documentRepository;
     private final ResourceAccessService resourceAccessService;
     private final RagGateway ragGateway;
+    private final AnswerFeedbackRepository feedbackRepository;
 
     public ConversationService(
             ConversationRepository conversationRepository,
@@ -43,7 +49,8 @@ public class ConversationService {
             UserAccountRepository userRepository,
             DocumentRepository documentRepository,
             ResourceAccessService resourceAccessService,
-            RagGateway ragGateway
+            RagGateway ragGateway,
+            AnswerFeedbackRepository feedbackRepository
     ) {
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
@@ -52,6 +59,7 @@ public class ConversationService {
         this.documentRepository = documentRepository;
         this.resourceAccessService = resourceAccessService;
         this.ragGateway = ragGateway;
+        this.feedbackRepository = feedbackRepository;
     }
 
     @Transactional(readOnly = true)
@@ -82,8 +90,14 @@ public class ConversationService {
     @Transactional(readOnly = true)
     public List<MessageResponse> messages(UUID conversationId, AuthenticatedUser user) {
         resourceAccessService.requireConversationAccess(conversationId, user);
-        return messageRepository.findByConversationIdOrderByCreatedAtAscIdAsc(conversationId)
-                .stream().map(MessageResponse::from).toList();
+        List<Message> messages = messageRepository.findByConversationIdOrderByCreatedAtAscIdAsc(conversationId);
+        Map<UUID, FeedbackResponse> feedbackByMessage = feedbackRepository
+                .findByMessageConversationId(conversationId).stream()
+                .map(FeedbackResponse::from)
+                .collect(Collectors.toMap(FeedbackResponse::messageId, Function.identity()));
+        return messages.stream()
+                .map(message -> MessageResponse.from(message, feedbackByMessage.get(message.getId())))
+                .toList();
     }
 
     @Transactional

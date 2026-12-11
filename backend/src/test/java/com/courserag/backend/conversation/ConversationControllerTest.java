@@ -99,7 +99,7 @@ class ConversationControllerTest {
 
     private MessageResponse message(UUID conversationId, MessageRole role, String content, boolean refusal) {
         return new MessageResponse(UUID.randomUUID(), conversationId, role, content, List.of(),
-                role == MessageRole.ASSISTANT ? "glm-test" : null, refusal, Instant.now());
+                role == MessageRole.ASSISTANT ? "glm-test" : null, refusal, Instant.now(), null);
     }
 
     private UserAccount user(Role role) {

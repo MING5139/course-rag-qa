@@ -15,8 +15,7 @@ const roleLabel = computed(() => auth.user?.role === 'TEACHER' ? '教师工作�
 const navigation = computed<NavigationItem[]>(() => auth.user?.role === 'TEACHER'
   ? [
       { label: '课程总览', to: '/teacher/courses' },
-      { label: '资料管理', milestone: 'M2' },
-      { label: '反馈记录', milestone: 'M5' },
+      { label: '反馈记录', to: '/teacher/feedback' },
     ]
   : [
       { label: '我的课程', to: '/student/courses' },

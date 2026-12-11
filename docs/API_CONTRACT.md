@@ -1,8 +1,8 @@
-# M1–M4 API 契约
+# M1–M5 API 契约
 
 > 对应技术方案：[TECHNICAL_DESIGN.md](./TECHNICAL_DESIGN.md)
 >
-> 当前已实现：M1 认证、M2 课程与资料接口、M3 真实文档解析与 pgvector 建库，以及 M4 会话、可溯源问答、引用和拒答。答案反馈属于 M5，尚未上线。
+> 当前已实现：M1 认证、M2 课程与资料、M3 真实解析与 pgvector 建库、M4 可溯源问答，以及 M5 学生答案反馈和教师反馈记录。
 
 ## 1. 通用约定
 
@@ -95,7 +95,7 @@
 
 无 Token 返回 `401 AUTHENTICATION_REQUIRED`，无法解析或签名不符返回 `401 INVALID_TOKEN`，过期返回 `401 TOKEN_EXPIRED`。
 
-## 3. 浏览器业务接口（M1–M4 分阶段实现）
+## 3. 浏览器业务接口（M1–M5 分阶段实现）
 
 ### 3.1 课程
 
@@ -138,13 +138,16 @@
 | `POST /conversations` | STUDENT | 201 会话 | 请求包含 `courseId` 和可选 `title` |
 | `GET /conversations/{conversationId}/messages` | 会话所有者或授权教师 | 200 消息数组 | 按创建时间升序 |
 | `POST /conversations/{conversationId}/questions` | 会话所属学生 | 200 问答结果 | 请求 `content`，1～4000 字符；首版非流式 |
-| `POST /messages/{messageId}/feedback` | 可见该消息的学生 | 200 反馈 | 请求 `rating/reason/comment`，同一消息再次提交为更新 |
+| `POST /messages/{messageId}/feedback` | 消息所属会话学生 | 200 反馈 | 请求 `rating/reason/comment`，同一消息再次提交为更新 |
+| `GET /feedback?courseId={uuid}&rating=DOWN&page=0&size=20` | TEACHER | 200 分页反馈记录 | `courseId/rating` 可选，仅本人课程；按更新时间倒序 |
 
-问答成功响应为 `{ "userMessage": {...}, "assistantMessage": {...} }`。消息包含 `id/conversationId/role/content/citations/model/refusal/createdAt`；引用对象字段为 `number/chunkId/documentId/documentName/location/excerpt`，`number` 是系统预分配且与答案 `[n]` 对应的显式编号。`location` 使用页码、幻灯片号或标题/段落定位，原文和位置均来自数据库快照，不由模型生成。依据不足时助手消息 `refusal=true`、`citations=[]`，HTTP 仍为 200。
+问答成功响应为 `{ "userMessage": {...}, "assistantMessage": {...} }`。消息包含 `id/conversationId/role/content/citations/model/refusal/createdAt/feedback`；新消息和未评价消息的 `feedback=null`，历史助手消息携带当前反馈。引用对象字段为 `number/chunkId/documentId/documentName/location/excerpt`，`number` 是系统预分配且与答案 `[n]` 对应的显式编号。`location` 使用页码、幻灯片号或标题/段落定位，原文和位置均来自数据库快照，不由模型生成。依据不足时助手消息 `refusal=true`、`citations=[]`，HTTP 仍为 200。
 
 会话创建和提问仅允许学生；列表中学生仅见本人会话，教师仅见本人课程内会话；消息读取允许会话所属学生或课程负责教师。后端以最近 8 条既有消息作为追问上下文，每条历史按 Unicode 码点安全截断到最多 4000 字符。同一对话通过 `FOR UPDATE NOWAIT` 防止并发提问；锁被占用时立即返回 `409 QUESTION_IN_PROGRESS`，不占用额外连接等待。RAG 异常会回滚本次用户和助手消息，超时返回 504，其余上游问答错误返回 502。
 
-无用评价的 `reason` 为 `INACCURATE`、`NOT_ANSWERED`、`CITATION_MISMATCH` 或 `OTHER`；`comment` 最多 1000 字符。有用评价不填写原因。
+反馈请求 `rating` 为 `UP/DOWN`。无用评价的 `reason` 必填，取值为 `INACCURATE`、`NOT_ANSWERED`、`CITATION_MISMATCH` 或 `OTHER`；有用评价的 `reason` 必须为 `null`。`comment` 可空、最多 1000 字符，保存前去除首尾空白。响应为 `messageId/rating/reason/comment/createdAt/updatedAt`。同一消息仅保留一条反馈，重复提交更新原记录。只能评价本人会话中的助手消息，用户消息返回 `422 FEEDBACK_NOT_ALLOWED`，非法评价组合返回 `422 INVALID_FEEDBACK`。
+
+教师反馈记录字段为 `id/messageId/conversationId/conversationTitle/answer/courseId/courseName/studentName/rating/reason/comment/createdAt/updatedAt`。指定课程时先校验课程归属，不指定课程时 SQL 仍限定当前教师；学生调用返回 403。分页 `size` 为 1～100。
 
 ## 4. Spring Boot 与 RAG 内部接口（M3 建库、M4 问答均已实现）
 

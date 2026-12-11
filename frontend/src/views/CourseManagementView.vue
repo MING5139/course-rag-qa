@@ -118,7 +118,7 @@ onMounted(loadCourses)
     </div>
 
     <div v-if="isTeacher" class="notice">
-      M3 已接入真实文档解析、知识分段与 pgvector 向量索引；资料“可用”表示建库完成，可进入后续课程问答。
+      资料“可用”表示真实解析与向量建库已完成；学生可进入课程问答，教师可在反馈记录中查看改进建议。
     </div>
     <div v-if="noticeMessage" class="success-banner" role="status">{{ noticeMessage }}</div>
     <div v-if="errorMessage" class="error-banner" role="alert">{{ errorMessage }}</div>

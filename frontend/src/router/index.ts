@@ -5,6 +5,7 @@ import LoginView from '../views/LoginView.vue'
 import CourseManagementView from '../views/CourseManagementView.vue'
 import CourseDocumentsView from '../views/CourseDocumentsView.vue'
 import QaWorkspaceView from '../views/QaWorkspaceView.vue'
+import TeacherFeedbackView from '../views/TeacherFeedbackView.vue'
 import { useAuthStore } from '../stores/auth'
 
 export function createAppRouter(history: RouterHistory = createWebHistory()): Router {
@@ -20,6 +21,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
         children: [
           { path: 'courses/:courseId/documents', name: 'teacher-course-documents', component: CourseDocumentsView, meta: { title: '资料管理' } },
           { path: 'courses', name: 'teacher-courses', component: CourseManagementView, meta: { title: '课程管理' } },
+          { path: 'feedback', name: 'teacher-feedback', component: TeacherFeedbackView, meta: { title: '反馈记录' } },
         ],
       },
       {

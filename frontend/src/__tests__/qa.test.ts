@@ -3,7 +3,7 @@ import { reactive } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import QaWorkspaceView from '../views/QaWorkspaceView.vue'
 import { listCourses } from '../lib/courses'
-import { askQuestion, createConversation, listConversations, listMessages } from '../lib/conversations'
+import { askQuestion, createConversation, listConversations, listMessages, submitFeedback } from '../lib/conversations'
 import type { Course } from '../types/course'
 import type { Conversation, ConversationMessage, QuestionResult } from '../types/conversation'
 
@@ -13,6 +13,8 @@ vi.mock('../lib/conversations', () => ({
   createConversation: vi.fn(),
   listMessages: vi.fn(),
   askQuestion: vi.fn(),
+  submitFeedback: vi.fn(),
+  listTeacherFeedback: vi.fn(),
 }))
 vi.mock('vue-router', () => ({
   useRoute: () => route,
@@ -26,6 +28,7 @@ const listConversationsMock = vi.mocked(listConversations)
 const createConversationMock = vi.mocked(createConversation)
 const listMessagesMock = vi.mocked(listMessages)
 const askQuestionMock = vi.mocked(askQuestion)
+const submitFeedbackMock = vi.mocked(submitFeedback)
 
 const courses: Course[] = [
   {
@@ -49,7 +52,7 @@ function message(role: 'USER' | 'ASSISTANT', content: string, refusal = false): 
       number: 1, chunkId: 'chunk-1', documentId: 'document-1', documentName: '第一章.pdf',
       location: '第 3 页', excerpt: '进程是程序的一次执行过程。',
     }] : [],
-    model: role === 'ASSISTANT' && !refusal ? 'glm-5.4' : null, refusal, createdAt: '2026-12-10T08:00:00Z',
+    model: role === 'ASSISTANT' && !refusal ? 'glm-5.4' : null, refusal, createdAt: '2026-12-10T08:00:00Z', feedback: null,
   }
 }
 
@@ -130,6 +133,46 @@ describe('M4 traceable course question answering', () => {
     expect(listConversationsMock).toHaveBeenLastCalledWith('course-2')
     expect(wrapper.text()).not.toContain('进程是程序的一次执行过程。[1]')
     expect(wrapper.text()).toContain('当前课程尚无可用资料')
+  })
+
+  it('restores and updates useful and improvement feedback', async () => {
+    submitFeedbackMock.mockImplementation((_messageId, payload) => Promise.resolve({
+      messageId: 'assistant-1', ...payload, createdAt: '2026-12-11T08:00:00Z', updatedAt: '2026-12-11T08:00:00Z',
+    }))
+    const wrapper = await mountQa()
+
+    await wrapper.get('[data-test="feedback-up-assistant-1"]').trigger('click')
+    await flushPromises()
+    expect(submitFeedbackMock).toHaveBeenCalledWith('assistant-1', { rating: 'UP', reason: null, comment: null })
+    expect(wrapper.get('[data-test="feedback-up-assistant-1"]').attributes('aria-pressed')).toBe('true')
+
+    await wrapper.get('[data-test="feedback-down-assistant-1"]').trigger('click')
+    await wrapper.get('#down-reason').setValue('CITATION_MISMATCH')
+    await wrapper.get('#down-comment').setValue('引用没有支持结论')
+    await wrapper.get('[data-test="down-feedback-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(submitFeedbackMock).toHaveBeenLastCalledWith('assistant-1', {
+      rating: 'DOWN', reason: 'CITATION_MISMATCH', comment: '引用没有支持结论',
+    })
+    expect(wrapper.find('[data-test="down-feedback-form"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="feedback-down-assistant-1"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.text()).toContain('已保存改进建议')
+  })
+
+  it('restores existing improvement feedback from message history', async () => {
+    const answer = message('ASSISTANT', '需要改进的回答')
+    answer.feedback = {
+      messageId: answer.id, rating: 'DOWN', reason: 'NOT_ANSWERED', comment: '没有回答重点',
+      createdAt: '2026-12-11T08:00:00Z', updatedAt: '2026-12-11T08:00:00Z',
+    }
+    listMessagesMock.mockResolvedValue([answer])
+    const wrapper = await mountQa()
+
+    expect(wrapper.get('[data-test="feedback-down-assistant-1"]').attributes('aria-pressed')).toBe('true')
+    await wrapper.get('[data-test="feedback-down-assistant-1"]').trigger('click')
+    expect((wrapper.get('#down-reason').element as HTMLSelectElement).value).toBe('NOT_ANSWERED')
+    expect((wrapper.get('#down-comment').element as HTMLTextAreaElement).value).toBe('没有回答重点')
   })
 
   it('prevents duplicate submissions and retains the question after an upstream failure', async () => {

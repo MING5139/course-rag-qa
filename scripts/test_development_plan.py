@@ -90,6 +90,15 @@ class DevelopmentPlanTest(unittest.TestCase):
         self.assertIn('引用 JSONB 快照', m4_section)
         self.assertIn('联调数据已清理', m4_section)
         self.assertNotIn('- [ ]', m4_section)
+    def test_m5_is_complete_with_real_feedback_acceptance(self):
+        m5_section = PLAN.split('### M5：', maxsplit=1)[1].split('### M6：', maxsplit=1)[0]
+        self.assertIn('**状态：已完成', m5_section)
+        self.assertIn('answer_feedback', m5_section)
+        self.assertIn('重复提交更新同一消息反馈', m5_section)
+        self.assertIn('GET /api/feedback', m5_section)
+        self.assertIn('UP 创建、DOWN 更新、历史恢复', m5_section)
+        self.assertIn('临时课程、资料、会话和反馈已清理', m5_section)
+        self.assertNotIn('- [ ]', m5_section)
 
 
 if __name__ == '__main__':
