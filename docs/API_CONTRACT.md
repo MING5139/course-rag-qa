@@ -296,6 +296,7 @@ RAG 服务必须在 SQL 检索时同时限定 `courseId`、Embedding 模型、�
 - 重复内容返回 `409 DUPLICATE_DOCUMENT`，数量超限返回 `409 DOCUMENT_LIMIT_REACHED`。
 - 状态固定为 `PENDING → PARSING → READY/FAILED`；READY/FAILED 可重新进入 PENDING。非法操作返回 `409 INVALID_STATE_TRANSITION`。
 - 所有异步更新同时匹配资料 ID、处理版本和当前状态，旧任务或重复任务不得覆盖新版本结果。
+- 启动时扫描全部 `PENDING/PARSING` 资料：重试次数未达上限时提升处理版本并重新入队，达到上限时标记为 `FAILED` 并给出可读原因，避免无限重试；运行期间每 10 分钟扫描超过 15 分钟未更新的同类资料。启动时同时清除中断的提问标记，并删除没有对应回答的用户消息。
 - 建库调用对连接/读取超时和 5xx 做有限重试；最终失败保存可读的 `failureReason`。删除索引失败时保留资料并返回 502/504，文件删除失败时保留 FAILED 记录供重试。
 
 ### 6.4 M3 真实解析与向量索引

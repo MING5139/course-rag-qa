@@ -41,6 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -255,6 +256,38 @@ class FlywayMigrationTest {
 
         assertThat(messageRepository.findByConversationIdOrderBySequenceNoAsc(conversation.getId()))
                 .extracting(Message::getSequenceNo).containsExactly(1L, 2L);
+        assertThat(conversationRepository.findById(conversation.getId()).orElseThrow().getQuestionStartedAt())
+                .isNull();
+    }
+
+    @Test
+    void recoveryRepositoriesClearInterruptedQuestionsAndStuckDocuments() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        UserAccount teacher = userRepository.saveAndFlush(new UserAccount(
+                "recovery-teacher-" + suffix, "恢复测试教师", "$2a$12$test-only-hash", Role.TEACHER));
+        UserAccount student = userRepository.saveAndFlush(new UserAccount(
+                "recovery-student-" + suffix, "恢复测试学生", "$2a$12$test-only-hash", Role.STUDENT));
+        Course course = courseRepository.saveAndFlush(new Course(teacher, "恢复课程-" + suffix, ""));
+        Conversation conversation = conversationRepository.saveAndFlush(
+                new Conversation(student, course, "新会话"));
+        questionTransactions.prepare(conversation.getId(), "中断的问题", AuthenticatedUser.from(student));
+
+        UUID documentId = UUID.randomUUID();
+        documentRepository.saveAndFlush(new Document(documentId, course, "stuck.pdf",
+                course.getId() + "/" + documentId + ".pdf", "application/pdf", 100,
+                UUID.randomUUID().toString().replace("-", "") + "a".repeat(32)));
+
+        assertThat(documentRepository.markPendingForRecovery(documentId, Instant.now())).isEqualTo(1);
+        assertThat(documentRepository.markStuckFailed(documentId, "资料处理多次中断，请重新解析", Instant.now()))
+                .isEqualTo(1);
+        Document recovered = documentRepository.findById(documentId).orElseThrow();
+        assertThat(recovered.getStatus()).isEqualTo(DocumentStatus.FAILED);
+        assertThat(recovered.getRetryCount()).isEqualTo(1);
+        assertThat(recovered.getProcessingVersion()).isEqualTo(1);
+
+        assertThat(conversationRepository.clearQuestionMarkers()).isEqualTo(1);
+        assertThat(messageRepository.deleteUnansweredUserMessages()).isEqualTo(1);
+        assertThat(messageRepository.findByConversationIdOrderBySequenceNoAsc(conversation.getId())).isEmpty();
         assertThat(conversationRepository.findById(conversation.getId()).orElseThrow().getQuestionStartedAt())
                 .isNull();
     }

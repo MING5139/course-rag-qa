@@ -7,6 +7,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,6 +16,8 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
     List<Document> findByCourseIdOrderByCreatedAtDesc(UUID courseId);
 
     List<Document> findByCourseIdAndStatusOrderByCreatedAtAsc(UUID courseId, DocumentStatus status);
+
+    List<Document> findByStatusInAndUpdatedAtBefore(Collection<DocumentStatus> statuses, Instant updatedBefore);
 
     long countByCourseId(UUID courseId);
 
@@ -61,4 +64,17 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
     @Query("update Document d set d.status = 'FAILED', d.failureReason = :reason, d.updatedAt = :now " +
             "where d.id = :id and d.status in ('READY', 'FAILED')")
     int markDeletionFailed(@Param("id") UUID id, @Param("reason") String reason, @Param("now") Instant now);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Transactional
+    @Query("update Document d set d.status = 'PENDING', d.failureReason = null, d.chunkCount = null, " +
+            "d.retryCount = d.retryCount + 1, d.processingVersion = d.processingVersion + 1, d.updatedAt = :now " +
+            "where d.id = :id and d.status in ('PENDING', 'PARSING')")
+    int markPendingForRecovery(@Param("id") UUID id, @Param("now") Instant now);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Transactional
+    @Query("update Document d set d.status = 'FAILED', d.failureReason = :reason, d.updatedAt = :now " +
+            "where d.id = :id and d.status in ('PENDING', 'PARSING')")
+    int markStuckFailed(@Param("id") UUID id, @Param("reason") String reason, @Param("now") Instant now);
 }

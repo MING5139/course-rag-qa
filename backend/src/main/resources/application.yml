@@ -39,6 +39,9 @@ app:
     storage-root: ${DOCUMENT_STORAGE_ROOT:${user.dir}/storage/uploads}
     max-file-size-bytes: ${DOCUMENT_MAX_FILE_SIZE_BYTES:52428800}
     max-documents-per-course: ${DOCUMENT_MAX_PER_COURSE:50}
+    stale-after: ${DOCUMENT_STALE_AFTER:PT15M}
+    recovery-interval-ms: ${DOCUMENT_RECOVERY_INTERVAL_MS:600000}
+    max-recovery-attempts: ${DOCUMENT_MAX_RECOVERY_ATTEMPTS:3}
   conversations:
     question-timeout: ${CONVERSATION_QUESTION_TIMEOUT:PT5M}
 
