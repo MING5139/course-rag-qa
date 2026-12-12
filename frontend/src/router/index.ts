@@ -6,6 +6,7 @@ import CourseManagementView from '../views/CourseManagementView.vue'
 import CourseDocumentsView from '../views/CourseDocumentsView.vue'
 import QaWorkspaceView from '../views/QaWorkspaceView.vue'
 import TeacherFeedbackView from '../views/TeacherFeedbackView.vue'
+import WorkspaceView from '../views/WorkspaceView.vue'
 import { useAuthStore } from '../stores/auth'
 
 export function createAppRouter(history: RouterHistory = createWebHistory()): Router {
@@ -19,6 +20,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
         component: AppLayout,
         meta: { requiresAuth: true, role: 'TEACHER' },
         children: [
+          { path: '', name: 'teacher-home', component: WorkspaceView, meta: { title: '工作区' } },
           { path: 'courses/:courseId/documents', name: 'teacher-course-documents', component: CourseDocumentsView, meta: { title: '资料管理' } },
           { path: 'courses', name: 'teacher-courses', component: CourseManagementView, meta: { title: '课程管理' } },
           { path: 'feedback', name: 'teacher-feedback', component: TeacherFeedbackView, meta: { title: '反馈记录' } },
@@ -29,6 +31,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
         component: AppLayout,
         meta: { requiresAuth: true, role: 'STUDENT' },
         children: [
+          { path: '', name: 'student-home', component: WorkspaceView, meta: { title: '工作区' } },
           { path: 'courses', name: 'student-courses', component: CourseManagementView, meta: { title: '课程列表' } },
           { path: 'qa', name: 'student-qa', component: QaWorkspaceView, meta: { title: '智能问答' } },
         ],

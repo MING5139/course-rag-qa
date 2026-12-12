@@ -194,6 +194,34 @@ describe('M1 authentication flow', () => {
     expect(wrapper.find('.nav-disabled').exists()).toBe(false)
   })
 
+  it('renders the teacher workspace landing page on /teacher', async () => {
+    const wrapper = await login(teacherResponse)
+    await router.push('/teacher')
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('teacher-home')
+    expect(wrapper.text()).toContain('欢迎使用知课')
+    expect(wrapper.text()).toContain('进入课程管理')
+  })
+
+  it('renders the student workspace landing page on /student', async () => {
+    const wrapper = await login(studentResponse)
+    await router.push('/student')
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('student-home')
+    expect(wrapper.text()).toContain('欢迎使用知课')
+    expect(wrapper.text()).toContain('浏览课程')
+  })
+
+  it('redirects an anonymous visitor of a role root to login', async () => {
+    const wrapper = await renderAt('/student')
+
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.redirect).toBe('/student')
+    expect(wrapper.text()).toContain('登录知课')
+  })
+
   it('logs out and removes the saved token', async () => {
     const wrapper = await login(teacherResponse)
 

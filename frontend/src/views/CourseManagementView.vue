@@ -76,7 +76,7 @@ async function submitCourse(): Promise<void> {
 }
 
 async function removeCourse(course: Course): Promise<void> {
-  if (!window.confirm(`确认删除课程“${course.name}”吗？存在资料或会话时系统将拒绝删除。`)) return
+  if (!window.confirm(`确认删除课程“${course.name}”吗？课程下的全部会话与问答记录会一并删除；课程仍有资料时系统将拒绝删除。`)) return
   deletingId.value = course.id
   errorMessage.value = ''
   noticeMessage.value = ''
@@ -108,7 +108,7 @@ onMounted(loadCourses)
   <section class="workspace-section">
     <div class="section-heading">
       <div>
-        <p class="eyebrow">M2–M4 · 课程学习与资料管理</p>
+        <p class="eyebrow">课程与资料管理</p>
         <h1>{{ isTeacher ? '课程管理' : '课程列表' }}</h1>
         <p>{{ isTeacher ? '维护自己负责的课程，并为每门课程准备可追溯的学习资料。' : '浏览全部可用课程；课程资料由负责教师统一维护。' }}</p>
       </div>

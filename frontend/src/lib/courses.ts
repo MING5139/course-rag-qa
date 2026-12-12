@@ -1,9 +1,33 @@
 import api from './api'
 import type { Course, CourseDocument, CoursePayload, PageResponse } from '../types/course'
 
+export const COURSE_PAGE_SIZE = 100
+export const MAX_COURSE_PAGES = 10
+
+export interface CourseCatalog {
+  items: Course[]
+  truncated: boolean
+}
+
 export async function listCourses(page = 0, size = 10): Promise<PageResponse<Course>> {
   const { data } = await api.get<PageResponse<Course>>('/courses', { params: { page, size } })
   return data
+}
+
+/**
+ * Loads every course page by page so that dropdowns are not limited to the first page.
+ * Stops after MAX_COURSE_PAGES and reports the truncation instead of failing silently.
+ */
+export async function listAllCourses(): Promise<CourseCatalog> {
+  const items: Course[] = []
+  for (let page = 0; page < MAX_COURSE_PAGES; page += 1) {
+    const response = await listCourses(page, COURSE_PAGE_SIZE)
+    items.push(...response.items)
+    if (items.length >= response.totalElements || response.items.length < COURSE_PAGE_SIZE) {
+      return { items, truncated: false }
+    }
+  }
+  return { items, truncated: true }
 }
 
 export async function createCourse(payload: CoursePayload): Promise<Course> {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { deleteDocument, listDocuments, reparseDocument, uploadDocument } from '../lib/courses'
 import { apiErrorMessage } from '../lib/api'
@@ -7,7 +7,7 @@ import type { CourseDocument, DocumentStatus } from '../types/course'
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024
 const route = useRoute()
-const courseId = String(route.params.courseId)
+const courseId = computed(() => String(route.params.courseId))
 const courseName = computed(() => typeof route.query.name === 'string' ? route.query.name : '课程资料')
 const documents = ref<CourseDocument[]>([])
 const selectedFile = ref<File | null>(null)
@@ -19,22 +19,28 @@ const actionId = ref<string | null>(null)
 const errorMessage = ref('')
 const noticeMessage = ref('')
 let pollTimer: number | undefined
+let documentRequest = 0
 
 const hasProcessingDocuments = computed(() => documents.value.some(document =>
   document.status === 'PENDING' || document.status === 'PARSING'))
 
 async function loadDocuments(background = false): Promise<void> {
-  if (refreshing.value) return
+  const requestId = ++documentRequest
+  const requestedCourseId = courseId.value
   refreshing.value = true
   if (!background) loading.value = true
   try {
-    documents.value = await listDocuments(courseId)
+    const items = await listDocuments(requestedCourseId)
+    if (requestId !== documentRequest) return
+    documents.value = items
     if (!background) errorMessage.value = ''
   } catch (error) {
-    errorMessage.value = apiErrorMessage(error, '资料列表加载失败')
+    if (requestId === documentRequest) errorMessage.value = apiErrorMessage(error, '资料列表加载失败')
   } finally {
-    refreshing.value = false
-    loading.value = false
+    if (requestId === documentRequest) {
+      refreshing.value = false
+      loading.value = false
+    }
   }
 }
 
@@ -61,14 +67,17 @@ async function upload(): Promise<void> {
     errorMessage.value = validationError
     return
   }
+  const targetCourseId = courseId.value
   uploading.value = true
   errorMessage.value = ''
   noticeMessage.value = ''
   try {
-    await uploadDocument(courseId, selectedFile.value)
-    noticeMessage.value = '资料已上传，处理任务已进入队列。'
-    selectedFile.value = null
-    if (fileInput.value) fileInput.value.value = ''
+    await uploadDocument(targetCourseId, selectedFile.value)
+    if (targetCourseId === courseId.value) {
+      noticeMessage.value = '资料已上传，处理任务已进入队列。'
+      selectedFile.value = null
+      if (fileInput.value) fileInput.value.value = ''
+    }
     await loadDocuments(true)
   } catch (error) {
     errorMessage.value = apiErrorMessage(error, '资料上传失败')
@@ -129,6 +138,16 @@ onMounted(() => {
   }, 2000)
 })
 
+watch(courseId, () => {
+  documents.value = []
+  selectedFile.value = null
+  if (fileInput.value) fileInput.value.value = ''
+  actionId.value = null
+  errorMessage.value = ''
+  noticeMessage.value = ''
+  void loadDocuments()
+})
+
 onUnmounted(() => {
   if (pollTimer !== undefined) window.clearInterval(pollTimer)
 })
@@ -139,13 +158,13 @@ onUnmounted(() => {
     <RouterLink class="back-link" :to="{ name: 'teacher-courses' }">← 返回课程管理</RouterLink>
     <div class="section-heading">
       <div>
-        <p class="eyebrow">M3 · 真实解析与向量建库</p>
+        <p class="eyebrow">课程资料</p>
         <h1>{{ courseName }} · 资料管理</h1>
         <p>上传课件后跟踪处理状态；失败资料会保留原因，并可重新解析。</p>
       </div>
     </div>
 
-    <div class="notice">M3 已接入真实解析、知识分段与 pgvector 向量索引。默认哈希向量仅用于功能联调；语义检索请配置真实 Embedding 模型。</div>
+    <div class="notice">资料已接入真实解析、知识分段与向量索引。默认哈希向量仅用于功能联调；语义检索请配置真实 Embedding 模型。</div>
     <div v-if="noticeMessage" class="success-banner" role="status">{{ noticeMessage }}</div>
     <div v-if="errorMessage" class="error-banner" role="alert">{{ errorMessage }}</div>
 

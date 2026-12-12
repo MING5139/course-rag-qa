@@ -25,6 +25,10 @@ export async function listMessages(conversationId: string): Promise<Conversation
   return data
 }
 
+export async function deleteConversation(conversationId: string): Promise<void> {
+  await api.delete(`/conversations/${conversationId}`)
+}
+
 export async function askQuestion(conversationId: string, content: string): Promise<QuestionResult> {
   const { data } = await api.post<QuestionResult>(
     `/conversations/${conversationId}/questions`,

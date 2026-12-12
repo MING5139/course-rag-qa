@@ -20,9 +20,9 @@ const serverUnavailable = computed(() => Boolean(auth.restoreError)
   || (!auth.sessionEndReason && route.query.unavailable === '1'))
 
 function requestedDestination(fallbackRole: 'TEACHER' | 'STUDENT'): string {
-  return typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
-    ? route.query.redirect
-    : homePathForRole(fallbackRole)
+  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  const isInternalPath = redirect.startsWith('/') && !redirect.startsWith('//')
+  return isInternalPath ? redirect : homePathForRole(fallbackRole)
 }
 
 async function submit(): Promise<void> {
@@ -70,7 +70,7 @@ async function retryRestore(): Promise<void> {
 
     <section class="login-panel" aria-labelledby="login-title">
       <form class="login-box" data-test="login-form" @submit.prevent="submit">
-        <p class="eyebrow">M1 · 身份认证</p>
+        <p class="eyebrow">身份认证</p>
         <h2 id="login-title">登录知课</h2>
         <p class="login-description">使用教师或学生账号进入对应工作区。</p>
 

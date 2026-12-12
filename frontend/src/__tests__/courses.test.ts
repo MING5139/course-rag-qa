@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import type { Pinia } from 'pinia'
+import { reactive } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CourseManagementView from '../views/CourseManagementView.vue'
 import CourseDocumentsView from '../views/CourseDocumentsView.vue'
@@ -27,8 +28,10 @@ vi.mock('../lib/courses', () => ({
   deleteDocument: vi.fn(),
 }))
 
+const route = reactive({ params: { courseId: 'course-1' }, query: { name: '操作系统' } })
+
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: { courseId: 'course-1' }, query: { name: '操作系统' } }),
+  useRoute: () => route,
   RouterLink: { template: '<a><slot /></a>' },
 }))
 
@@ -75,6 +78,8 @@ describe('M2 course workflows and M3 document indexing', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    route.params.courseId = 'course-1'
+    route.query.name = '操作系统'
     pinia = createPinia()
     setActivePinia(pinia)
   })
@@ -219,6 +224,42 @@ describe('M2 course workflows and M3 document indexing', () => {
 
     expect(deleteDocumentMock).toHaveBeenCalledWith('document-1')
     expect(wrapper.text()).toContain('资料及其索引已删除')
+    wrapper.unmount()
+  })
+
+  it('refetches documents when the course changes on the same route', async () => {
+    listDocumentsMock.mockImplementation(courseId => Promise.resolve([
+      { ...document('READY'), id: `document-${courseId}`, courseId },
+    ]))
+    const wrapper = mountDocuments()
+    await flushPromises()
+    expect(listDocumentsMock).toHaveBeenLastCalledWith('course-1')
+    expect(wrapper.text()).toContain('操作系统')
+
+    route.params.courseId = 'course-2'
+    route.query.name = '数据结构'
+    await flushPromises()
+
+    expect(listDocumentsMock).toHaveBeenCalledTimes(2)
+    expect(listDocumentsMock).toHaveBeenLastCalledWith('course-2')
+    expect(wrapper.text()).toContain('数据结构')
+    wrapper.unmount()
+  })
+
+  it('ignores a stale document response after the course has changed', async () => {
+    let resolveFirst!: (value: CourseDocument[]) => void
+    listDocumentsMock
+      .mockImplementationOnce(() => new Promise(resolve => { resolveFirst = resolve }))
+      .mockResolvedValue([{ ...document('READY'), id: 'document-course-2', courseId: 'course-2' }])
+    const wrapper = mountDocuments()
+
+    route.params.courseId = 'course-2'
+    await flushPromises()
+    resolveFirst([document('FAILED')])
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('失败原因')
+    expect(listDocumentsMock).toHaveBeenLastCalledWith('course-2')
     wrapper.unmount()
   })
 })

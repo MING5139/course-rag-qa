@@ -38,7 +38,14 @@ export const backendBaseUrl = `http://127.0.0.1:${ports.backend}`
 export const ragBaseUrl = `http://127.0.0.1:${ports.rag}`
 export const stubLlmBaseUrl = `http://127.0.0.1:${ports.stubLlm}/v1`
 
-export const pythonExecutable = path.join(repoRoot, 'rag-service', '.venv', 'Scripts', 'python.exe')
+const isWindows = process.platform === 'win32'
+export const pythonExecutable = path.join(
+  repoRoot,
+  'rag-service',
+  '.venv',
+  isWindows ? 'Scripts' : 'bin',
+  isWindows ? 'python.exe' : 'python',
+)
 export const databaseScript = path.join(repoRoot, 'scripts', 'e2e_database.py')
 export const storageRoot = path.join(repoRoot, 'storage', 'e2e-uploads')
 export const stubLogFile = path.join(frontendRoot, 'e2e', '.tmp', 'stub-llm.jsonl')

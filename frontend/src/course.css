@@ -377,6 +377,20 @@
 .conversation-item:hover:not(:disabled), .conversation-item.active { background: #edf5f0; }
 .conversation-item strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .conversation-item small { color: #7b8984; }
+.conversation-row { display: flex; align-items: stretch; gap: 6px; }
+.conversation-row .conversation-item { flex: 1; min-width: 0; }
+.conversation-delete {
+  align-self: center;
+  padding: 4px 8px;
+  border: 1px solid #e6d6d0;
+  border-radius: 8px;
+  background: transparent;
+  color: #a34f35;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.conversation-delete:hover:not(:disabled) { border-color: #c98d79; background: #fff0e9; }
+.conversation-delete:disabled { color: #b9a39c; border-color: #ece4e0; }
 .conversation-empty { padding: 24px 8px; color: #7b8984; font-size: 13px; text-align: center; }
 .conversation-empty-button { width: 100%; border: 0; background: transparent; }
 .chat-panel { min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
