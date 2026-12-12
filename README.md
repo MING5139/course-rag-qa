@@ -12,7 +12,7 @@
 | Maven | 3.9.14 | 使用现有安装 |
 | Node.js | 24.20.0 | 使用现有安装 |
 | pnpm | 11.5.0 | 前端包管理器 |
-| Python | 3.12.2 | 使用 `D:\dev\Python\Python3.12.2\python.exe` 创建虚拟环境 |
+| Python | 3.12.2 | 使用系统 `python` 创建虚拟环境 |
 | Docker | 29.7.2 | 通过 Docker Compose 启动 PostgreSQL |
 | Docker Compose | 5.5.1 | 使用 Compose 插件 |
 
@@ -71,10 +71,13 @@ mvn test
 
 ```powershell
 cd rag-service
-D:\dev\Python\Python3.12.2\python.exe -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python.exe -m pytest
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1      # macOS / Linux：source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+python -m pytest
 ```
+
+激活虚拟环境后，本文档其余命令统一用 `python` 调用该环境的解释器；未激活时请把 `python` 换成对应平台的虚拟环境路径（Windows `.\rag-service\.venv\Scripts\python.exe`，macOS / Linux `./rag-service/.venv/bin/python`）。
 
 ### 4. 安装前端依赖并测试
 
@@ -102,15 +105,15 @@ mvn spring-boot:run "-Dspring-boot.run.profiles=local"
 
 `local` profile 仅在账号不存在时创建本地教师和学生账号，默认用户名分别为 `teacher`、`student`。密码必须来自环境变量；以上仅为本机示例，不可复用于部署环境。可通过 `LOCAL_TEACHER_USERNAME`、`LOCAL_STUDENT_USERNAME` 等变量调整账号和显示名称。
 
-不使用 `local` profile 启动时不会自动创建账号，但仍需配置至少 32 字节的 `JWT_SECRET`。JWT 默认有效期为 2 小时，可用 `JWT_EXPIRATION` 调整。资料默认保存到后端工作目录的 `storage/uploads`，可用 `DOCUMENT_STORAGE_ROOT` 指定其他位置；生产环境建议使用绝对路径并持久化该目录。
+不使用 `local` profile 启动时不会自动创建账号，但仍需配置至少 32 字节的 `JWT_SECRET`；同时 `RAG_INTERNAL_SERVICE_TOKEN` 必须是自定义值，使用公开默认值会在启动时直接失败。本机开发请显式带上 `local` profile（或设置 `SPRING_PROFILES_ACTIVE=local`）。JWT 默认有效期为 2 小时，可用 `JWT_EXPIRATION` 调整。资料默认保存到后端工作目录的 `storage/uploads`，可用 `DOCUMENT_STORAGE_ROOT` 指定其他位置；生产环境建议使用绝对路径并持久化该目录。
 
 **RAG 服务（M3 建库 + M4 课程问答）：**
 
 ```powershell
 cd rag-service
 $env:RAG_INTERNAL_SERVICE_TOKEN = 'local-rag-internal-token-change-me'
-.\.venv\Scripts\python.exe -m app.migrations
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+python -m app.migrations
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 默认 `RAG_EMBEDDING_PROVIDER=hashing`、`EMBEDDING_MODEL=hashing-local-v1`、`EMBEDDING_DIMENSION=64`，用于无外部依赖的功能联调，**不具备语义检索能力**。使用真实模型时在 `rag-service/.env` 或进程环境中设置 `RAG_EMBEDDING_PROVIDER=openai`、`EMBEDDING_API_BASE`、`EMBEDDING_API_KEY`、`EMBEDDING_MODEL` 和该模型真实的 `EMBEDDING_DIMENSION`。请求默认每 16 条分段一批，429、5xx 和网络超时采用有限次数及指数退避重试，可通过 `EMBEDDING_BATCH_SIZE`、`EMBEDDING_MAX_ATTEMPTS` 和 `EMBEDDING_RETRY_BACKOFF_SECONDS` 调整。后端 `EMBEDDING_MODEL` 必须与 RAG 完全一致；同课程禁止混用不同模型或维度，更换配置前需清理该课程旧资料索引并完整重建。密钥不得提交到 Git。
@@ -156,6 +159,16 @@ pnpm dev
 
 提问和反馈限流按登录用户计数，不受代理影响。
 
+### 单实例部署约束
+
+当前后端只能以**单实例**运行，不能水平扩展：
+
+- 启动时会清除所有“提问中”标记并删除未回答的用户提问（`ConversationRecoveryService`）。另一个实例正在回答的提问会被误删。
+- 登录、提问和反馈限流计数保存在进程内存（`RateLimiter`），多实例时各算各的，上限不再准确。
+- 资料处理队列与恢复任务是进程内线程池，多实例会重复入队同一份资料。
+
+要支持多实例，需要先给“提问中”标记加上归属与租约，并把限流窗口和任务队列迁到共享存储（数据库或 Redis）。演示与验收请只启动一个后端进程。
+
 ## 完整验证
 
 ```powershell
@@ -167,8 +180,8 @@ pnpm test
 pnpm build
 
 cd ../rag-service
-.\.venv\Scripts\python.exe -m pytest
-.\.venv\Scripts\python.exe -m ruff check app tests
+python -m pytest
+python -m ruff check app tests
 
 cd ..
 ./scripts/dev-up.ps1
@@ -184,14 +197,14 @@ cd ..
 $env:M2_TEACHER_PASSWORD = 'TeacherDemo123!'
 $env:M2_STUDENT_PASSWORD = 'StudentDemo123!'
 $env:M2_STATE_FILE = "$env:TEMP\course-rag-m2-state.json"
-.\rag-service\.venv\Scripts\python.exe scripts/m2_smoke_test.py
+python scripts/m2_smoke_test.py
 ```
 
 重启后端后执行第二阶段，确认数据持久化并清理该课程及三份资料：
 
 ```powershell
 $env:M2_VERIFY_ONLY = '1'
-.\rag-service\.venv\Scripts\python.exe scripts/m2_smoke_test.py
+python scripts/m2_smoke_test.py
 ```
 
 `M2_STATE_FILE` 仅保存联调课程和资料 UUID，不保存 Token 或密码。若第一阶段失败，请保留该文件和联调数据用于排查；成功完成第二阶段后文件会自动删除。
@@ -203,7 +216,7 @@ $env:M2_VERIFY_ONLY = '1'
 ```powershell
 $env:M3_TEACHER_PASSWORD = 'TeacherDemo123!'
 $env:M3_STATE_FILE = "$env:TEMP\course-rag-m3-state.json"
-.\rag-service\.venv\Scripts\python.exe scripts/m3_smoke_test.py
+python scripts/m3_smoke_test.py
 ```
 
 脚本动态生成真实 PDF、DOCX、PPTX，验证三类资料进入 READY、分段数大于零、模型与实际向量维度一致、页码/标题/段落/幻灯片来源位置、重复文件拦截、处理版本重建无重复，以及删除后 pgvector 最近邻检索不再返回该资料。数据库地址可通过 `M3_DATABASE_URL` 覆盖，模型和维度通过 `EMBEDDING_MODEL`、`EMBEDDING_DIMENSION` 与运行服务保持一致。
@@ -212,7 +225,7 @@ $env:M3_STATE_FILE = "$env:TEMP\course-rag-m3-state.json"
 
 ```powershell
 $env:M3_VERIFY_ONLY = '1'
-.\rag-service\.venv\Scripts\python.exe scripts/m3_smoke_test.py
+python scripts/m3_smoke_test.py
 ```
 
 `M3_STATE_FILE` 仅保存课程和资料 UUID，不保存 Token、密码或模型密钥。RAG 的 pytest 集成测试也会启动独立临时 pgvector 容器，验证真实迁移、幂等替换、冲突与事务回滚，结束后自动删除容器，不使用业务数据库。
@@ -225,7 +238,7 @@ $env:M3_VERIFY_ONLY = '1'
 $env:M4_TEACHER_PASSWORD = 'TeacherDemo123!'
 $env:M4_STUDENT_PASSWORD = 'StudentDemo123!'
 $env:M4_CLEANUP = '1'
-.\rag-service\.venv\Scripts\python.exe scripts/m4_smoke_test.py
+python scripts/m4_smoke_test.py
 ```
 
 脚本生成并上传真实 PDF，通过浏览器 API 验证正常引用回答、连续追问、资料外拒答、无 READY 资料的跨课程隔离、教师只读与学生提问权限、六条消息和 JSONB 引用快照恢复，以及资料删除后旧引用保留而新提问拒答。`M4_CLEANUP=1` 在成功或失败后清理本次生成的数据；排查故障时可设为 `0` 保留现场。模型名可通过 `M4_LLM_MODEL` 覆盖，脚本不会读取或打印 API Key。
@@ -238,7 +251,7 @@ $env:M4_CLEANUP = '1'
 $env:M5_TEACHER_PASSWORD = 'TeacherDemo123!'
 $env:M5_STUDENT_PASSWORD = 'StudentDemo123!'
 $env:M5_CLEANUP = '1'
-.\rag-service\.venv\Scripts\python.exe scripts/m5_smoke_test.py
+python scripts/m5_smoke_test.py
 ```
 
 脚本用真实 `glm-5.4` 回答验证 UP 创建、DOWN 更新、反馈随历史恢复、教师课程/评价筛选、教师无筛选查询、原始问题返回、空课程零结果、跨角色权限和用户消息拒绝。`M5_CLEANUP=1` 会清理本次课程、资料、会话和反馈；模型名可通过 `M5_LLM_MODEL` 覆盖，数据库地址可通过 `M5_DATABASE_URL` 覆盖。
@@ -257,7 +270,7 @@ pnpm exec playwright install chromium   # 首次执行
 pnpm e2e
 ```
 
-Playwright 会依次启动数据库准备服务、桩模型、RAG 服务、后端和前端，再执行 `frontend/e2e/specs` 下的主流程与关键异常流程用例，结束后关闭全部进程。测试资料位于 `frontend/e2e/fixtures`，可用 `rag-service/.venv/Scripts/python.exe frontend/e2e/fixtures/generate_fixtures.py` 重新生成。涉及真实外部模型的问答质量由 `evaluation` 目录的人工评测集负责，不纳入普通自动化测试。
+Playwright 会依次启动数据库准备服务、桩模型、RAG 服务、后端和前端，再执行 `frontend/e2e/specs` 下的主流程与关键异常流程用例，结束后关闭全部进程。测试资料位于 `frontend/e2e/fixtures`，可用 `python frontend/e2e/fixtures/generate_fixtures.py`（在项目根目录、已激活 RAG 虚拟环境时）重新生成。涉及真实外部模型的问答质量由 `evaluation` 目录的人工评测集负责，不纳入普通自动化测试。
 
 ### M6 人工问答评测
 

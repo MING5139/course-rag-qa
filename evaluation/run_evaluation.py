@@ -2,12 +2,14 @@
 
 Usage:
 
-    rag-service/.venv/Scripts/python.exe evaluation/run_evaluation.py run
-    rag-service/.venv/Scripts/python.exe evaluation/run_evaluation.py summarize evaluation/results/<run>.json
+    python evaluation/run_evaluation.py run
+    python evaluation/run_evaluation.py summarize evaluation/results/<run>.json
 
 Required environment variables: EVAL_TEACHER_PASSWORD and EVAL_STUDENT_PASSWORD.
 The script never reads or prints model API keys; the RAG service must already be
-started with the real embedding and chat model configuration.
+started with the real embedding and chat model configuration. The backend must be
+started against the same database as EVAL_DATABASE_URL (default: the dedicated
+``course_rag_qa_eval_e2e`` database), never the development database.
 """
 
 from __future__ import annotations
@@ -41,7 +43,7 @@ TEACHER_PASSWORD = os.environ.get("EVAL_TEACHER_PASSWORD", "")
 STUDENT_PASSWORD = os.environ.get("EVAL_STUDENT_PASSWORD", "")
 DATABASE_URL = os.getenv(
     "EVAL_DATABASE_URL",
-    "postgresql://course_rag:course_rag_local@127.0.0.1:5432/course_rag_qa",
+    "postgresql://course_rag:course_rag_local@127.0.0.1:5432/course_rag_qa_eval_e2e",
 ).replace("postgresql+psycopg://", "postgresql://", 1)
 CLEANUP = os.getenv("EVAL_CLEANUP", "1") == "1"
 
@@ -255,22 +257,24 @@ def run() -> None:
     course_documents: dict[str, dict[str, str]] = {}
     document_texts: dict[str, str] = {}
     document_ids: list[str] = []
-    for course in dataset["courses"]:
-        created = create_course(teacher_token, f"M6 评测 {course['name']} {uuid.uuid4().hex[:6]}")
-        course_ids[course["key"]] = created["id"]
-        course_documents[course["key"]] = {}
-        for file_name in course["documents"]:
-            path = DOCUMENTS / file_name
-            document_texts[file_name] = document_text(path)
-            uploaded = upload_document(teacher_token, created["id"], path)
-            document_ids.append(uploaded["id"])
-            ready = wait_until_ready(teacher_token, created["id"], uploaded["id"])
-            course_documents[course["key"]][file_name] = ready["id"]
-            print(f"READY {course['name']} {file_name} chunks={ready['chunkCount']}")
-
     records: list[dict] = []
     conversations: dict[str, str] = {}
     try:
+        for course in dataset["courses"]:
+            created = create_course(
+                teacher_token, f"M6 评测 {course['name']} {uuid.uuid4().hex[:6]}"
+            )
+            course_ids[course["key"]] = created["id"]
+            course_documents[course["key"]] = {}
+            for file_name in course["documents"]:
+                path = DOCUMENTS / file_name
+                document_texts[file_name] = document_text(path)
+                uploaded = upload_document(teacher_token, created["id"], path)
+                document_ids.append(uploaded["id"])
+                ready = wait_until_ready(teacher_token, created["id"], uploaded["id"])
+                course_documents[course["key"]][file_name] = ready["id"]
+                print(f"READY {course['name']} {file_name} chunks={ready['chunkCount']}")
+
         for question in dataset["questions"]:
             course_id = course_ids[question["course"]]
             parent = question.get("followUpOf")
@@ -313,9 +317,16 @@ def run() -> None:
                     request("DELETE", f"/documents/{document_id}", teacher_token, 204)
                 except AssertionError as error:
                     print(f"清理资料失败：{error}")
-            remove_conversations(list(course_ids.values()))
+            if course_ids:
+                try:
+                    remove_conversations(list(course_ids.values()))
+                except psycopg.Error as error:
+                    print(f"清理会话失败：{error}")
             for course_id in course_ids.values():
-                request("DELETE", f"/courses/{course_id}", teacher_token, 204)
+                try:
+                    request("DELETE", f"/courses/{course_id}", teacher_token, 204)
+                except AssertionError as error:
+                    print(f"清理课程失败：{error}")
 
     RESULTS.mkdir(parents=True, exist_ok=True)
     output = RESULTS / f"evaluation-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.json"

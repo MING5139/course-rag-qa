@@ -13,6 +13,7 @@ import psycopg
 
 DEFAULT_DATABASE = "course_rag_qa_e2e"
 IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z0-9_]+$")
+REQUIRED_SUFFIX = "_e2e"
 
 
 def admin_dsn() -> str:
@@ -27,6 +28,10 @@ def target_database() -> str:
     name = os.environ.get("E2E_DB_NAME", DEFAULT_DATABASE)
     if not IDENTIFIER_PATTERN.fullmatch(name):
         raise SystemExit(f"非法的数据库名：{name}")
+    if not name.endswith(REQUIRED_SUFFIX):
+        raise SystemExit(
+            f"拒绝操作数据库 {name}：E2E_DB_NAME 必须以 {REQUIRED_SUFFIX} 结尾，避免误删开发库"
+        )
     return name
 
 
