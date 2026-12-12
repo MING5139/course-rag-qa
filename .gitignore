@@ -13,6 +13,9 @@ backend/target/
 node_modules/
 frontend/dist/
 frontend/coverage/
+frontend/e2e/.tmp/
+frontend/playwright-report/
+frontend/test-results/
 *.tsbuildinfo
 
 # Python
@@ -24,6 +27,7 @@ __pycache__/
 
 # Runtime data
 storage/uploads/
+storage/e2e-uploads/
 *.log
 
 # IDE and OS

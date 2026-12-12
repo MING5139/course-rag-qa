@@ -235,3 +235,17 @@ $env:M5_CLEANUP = '1'
 脚本用真实 `glm-5.4` 回答验证 UP 创建、DOWN 更新、反馈随历史恢复、教师课程/评价筛选、教师无筛选查询、原始问题返回、空课程零结果、跨角色权限和用户消息拒绝。`M5_CLEANUP=1` 会清理本次课程、资料、会话和反馈；模型名可通过 `M5_LLM_MODEL` 覆盖，数据库地址可通过 `M5_DATABASE_URL` 覆盖。
 
 后端测试包含独立 Docker PostgreSQL 迁移验证，会在随机端口启动临时容器并在结束后自动删除，因此执行 `mvn test` 前需要启动 Docker Desktop。
+
+### M6 Playwright 端到端测试
+
+端到端测试使用独立的 `course_rag_qa_e2e` 数据库、哈希向量和本地桩模型，不调用真实模型额度，也不会写入开发数据库。
+
+前置条件：Docker PostgreSQL 已启动（`./scripts/dev-up.ps1`），`rag-service/.venv` 已创建，端口 18001、18099、18000、18080 和 15173 空闲。
+
+```powershell
+cd frontend
+pnpm exec playwright install chromium   # 首次执行
+pnpm e2e
+```
+
+Playwright 会依次启动数据库准备服务、桩模型、RAG 服务、后端和前端，再执行 `frontend/e2e/specs` 下的主流程与关键异常流程用例，结束后关闭全部进程。测试资料位于 `frontend/e2e/fixtures`，可用 `rag-service/.venv/Scripts/python.exe frontend/e2e/fixtures/generate_fixtures.py` 重新生成。涉及真实外部模型的问答质量由 `evaluation` 目录的人工评测集负责，不纳入普通自动化测试。

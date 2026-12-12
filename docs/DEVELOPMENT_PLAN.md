@@ -333,6 +333,9 @@ cd ../frontend
 pnpm test
 pnpm build
 
+# 端到端（Playwright，需要 Docker PostgreSQL 与 RAG 虚拟环境）
+pnpm e2e
+
 # RAG 服务
 cd ../rag-service
 .\.venv\Scripts\python.exe -m pytest
@@ -343,7 +346,7 @@ cd ..
 ./scripts/dev-up.ps1
 ```
 
-M6 增加 Playwright 后，将 E2E 命令补充到 README 和本节；涉及真实外部模型的测试单独标记，避免普通单元测试依赖网络和额度。
+端到端测试使用独立数据库、哈希向量和本地桩模型，不依赖真实模型额度；涉及真实外部模型的人工评测集放在 `evaluation` 目录，单独执行并记录结果，不纳入普通自动化测试。
 
 ## 7. 需求追踪矩阵
 
