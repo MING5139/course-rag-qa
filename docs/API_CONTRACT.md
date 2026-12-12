@@ -342,9 +342,10 @@ RAG 服务必须在 SQL 检索时同时限定 `courseId`、Embedding 模型、�
 ## 9. M6 频率限制、长度限制与配置检查
 
 - 登录按客户端地址限流（使用 `getRemoteAddr()`，不信任 `X-Forwarded-For`），默认每分钟 10 次；提问按学生用户默认每分钟 20 次；反馈按学生用户默认每分钟 30 次。超限直接返回 429 `RATE_LIMITED`，不调用下游服务。
+- 登录限流按对端地址计数，因此 NAT 或反向代理后的所有用户共用同一个桶：校园网出口或 Nginx 后的第 11 次登录会收到 429。部署在反向代理后时必须二选一：后端只允许代理访问并启用 `server.forward-headers-strategy=native`，同时用 `server.tomcat.remoteip.internal-proxies` 把可信代理限制为代理所在网段；或调高 `RATE_LIMIT_LOGIN_MAX_REQUESTS` 并在部署说明中写明。直接信任客户端提交的 `X-Forwarded-For` 会让限流可被伪造绕过，因此不在代码中实现。
 - 上限与窗口由 `app.rate-limit.*`（环境变量 `RATE_LIMIT_*`）配置，上限设为 0 表示关闭对应限流。计数保存在单实例内存中并按窗口过期清理；多实例部署需改为共享存储。
 - 角色校验先于限流：教师调用提问或反馈接口仍返回 403，不消耗限流配额。
-- JSON 请求体超过 `app.request-limits.max-json-body-bytes`（默认 256 KB）时返回 413 `PAYLOAD_TOO_LARGE`；文件上传仍由 multipart 大小限制返回 413 `FILE_TOO_LARGE`。
+- JSON 请求体超过 `app.request-limits.max-json-body-bytes`（默认 256 KB）时返回 413 `PAYLOAD_TOO_LARGE`；声明的 `Content-Length` 超限直接拒绝，未声明长度（分块传输）的请求由有上限的输入流在读取超限时中断，同样返回 413，且发生在认证与限流之前；文件上传仍由 multipart 大小限制返回 413 `FILE_TOO_LARGE`。
 - 字段长度限制：登录用户名 ≤ 50、密码 ≤ 72；提问内容 ≤ 4000；反馈补充说明 ≤ 1000；会话标题 ≤ 200。
 - 存储路径：后端按课程 UUID 与资料 UUID 生成相对路径，并在解析时做越界校验；RAG 端只接受绝对路径，配置 `RAG_STORAGE_ROOT` 后路径必须位于该目录内。
 - 凭证与密钥：`JWT_SECRET` 至少 32 字节；非 local/test 环境必须设置非默认的 `RAG_INTERNAL_SERVICE_TOKEN`；模型密钥只存在于本地 `.env`，不提交仓库、不写入日志、不返回浏览器。

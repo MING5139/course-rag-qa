@@ -147,6 +147,15 @@ pnpm dev
 
 需要覆盖默认值时设置对应环境变量；Docker Compose 可读取根目录 `.env`。从 `backend` 目录启动时 Spring Boot 会读取 `backend/.env`，进程环境变量仍可覆盖；前端变量在各自终端或进程环境中配置。真实模型密钥只能放在本地 `.env`，该文件已被 Git 忽略。
 
+### 登录限流与反向代理
+
+登录限流按对端地址计数（默认每分钟 10 次），不信任客户端提交的 `X-Forwarded-For`。因此在校园网 NAT 或 Nginx 之后，所有用户共用同一个桶，第 11 次登录会收到“请求过于频繁”。部署到反向代理后时二选一：
+
+- 后端只允许代理访问，并设置 `SERVER_FORWARD_HEADERS_STRATEGY=native`，同时用 `server.tomcat.remoteip.internal-proxies` 把可信代理限制为代理所在网段，使 `getRemoteAddr()` 还原为真实客户端地址。
+- 或调高 `RATE_LIMIT_LOGIN_MAX_REQUESTS`，并在部署说明中写明多人共用时的取值。
+
+提问和反馈限流按登录用户计数，不受代理影响。
+
 ## 完整验证
 
 ```powershell
