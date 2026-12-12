@@ -1,0 +1,1026 @@
+{
+  "generatedAt": "2026-12-12T06:59:03.811316+00:00",
+  "baseUrl": "http://127.0.0.1:8080/api",
+  "ragUrl": "http://127.0.0.1:8000",
+  "summary": {
+    "questionCount": 24,
+    "directCount": 12,
+    "followUpCount": 4,
+    "insufficientCount": 4,
+    "citationBoundaryCount": 4,
+    "refusalRateForInsufficient": 1.0,
+    "citationsValid": true,
+    "manualDirectReviewed": 12,
+    "manualDirectCorrect": 12,
+    "manualDirectAccuracy": 1.0,
+    "latencyMs": {
+      "median": 3937,
+      "max": 8656,
+      "mean": 4661
+    },
+    "failureCount": 0
+  },
+  "questions": [
+    {
+      "id": "D01",
+      "category": "DIRECT",
+      "course": "os",
+      "question": "进程和线程在地址空间上有什么区别？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-进程与线程.pdf",
+        "keyPhrases": [
+          "独立的虚拟地址空间",
+          "共享地址空间"
+        ]
+      },
+      "answer": "根据证据，进程和线程在地址空间上的区别如下：\n\n**进程：地址空间相互独立**\n- 每个进程都拥有独立的虚拟地址空间 [1]。\n- 进程之间不能直接访问对方的内存 [1]。若需要交换数据，须借助管道、消息队列、共享内存、套接字等进程间通信机制；其中共享内存传输速度最快，但需要信号量等同步机制保证互斥访问 [2]。\n\n**线程：同一进程内共享地址空间**\n- 线程是进程内的一条执行流，同一进程中的线程共享地址空间（还共享文件描述符和信号处理函数）[1]。\n- 但每个线程并非完全没有私有资源：每个线程都拥有独立的程序计数器、寄存器和栈 [1]。\n\n**小结**：进程之间地址空间隔离、互不可直接访问；而同一进程内的线程共享同一地址空间，仅在程序计数器、寄存器和栈等执行相关资源上保持独立 [1]。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 1,
+          "chunkId": "2a129e4f-7c35-5a51-ad08-003586aea62e",
+          "documentId": "c4930339-18ef-466c-be40-8b21a4a0db69",
+          "documentName": "操作系统-进程与线程.pdf",
+          "location": "第 1 页",
+          "excerpt": "第一章 进程与线程\n\n进程是程序的一次执行过程，是操作系统进行资源分配和调度的基本单位。每个进程都拥有\n独立的虚拟地址空间，\n进程之间不能直接访问对方的内存。\n\n线程是进程内的一条执行流，是 CPU\n调度的基本单位。同一进程中的线程共享地址空间、文件描述符和信号处理\n函数，但每个线程都拥有独立的程序计数器、寄存器和栈。"
+        },
+        {
+          "number": 2,
+          "chunkId": "dbf19457-7d87-5d18-a704-284625c645d2",
+          "documentId": "c4930339-18ef-466c-be40-8b21a4a0db69",
+          "documentName": "操作系统-进程与线程.pdf",
+          "location": "第 2 页",
+          "excerpt": "第二章 进程状态与通信\n\n进程在就绪、运行和阻塞三种基本状态之间转换。就绪进程等待调度程序分配处理器，运行\n进程占用处理器，\n阻塞进程等待某个事件完成。\n\n进程间通信的常见方式包括管道、消息队列、共享内存和套接字。共享内存的传输速度最快\n，但需要信号量等\n同步机制保证互斥访问。"
+        }
+      ],
+      "latencyMs": 5359,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 2,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "区分进程独立虚拟地址空间与线程共享地址空间，结论与资料一致。"
+      }
+    },
+    {
+      "id": "D02",
+      "category": "DIRECT",
+      "course": "os",
+      "question": "死锁的四个必要条件是什么？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-进程与线程.pdf",
+        "keyPhrases": [
+          "互斥",
+          "占有并等待",
+          "不可抢占",
+          "循环等待"
+        ]
+      },
+      "answer": "死锁的产生需要同时满足四个必要条件 [1]：\n\n1. **互斥条件** [1]\n2. **占有并等待条件** [1]\n3. **不可抢占条件** [1]\n4. **循环等待条件** [1]\n\n这四个条件必须同时满足才会产生死锁；破坏其中任意一个条件就可以避免死锁 [1]。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 1,
+          "chunkId": "2cf8ed4f-80a2-5ea6-854c-fa91b7164c7d",
+          "documentId": "c4930339-18ef-466c-be40-8b21a4a0db69",
+          "documentName": "操作系统-进程与线程.pdf",
+          "location": "第 3 页",
+          "excerpt": "第三章 死锁\n\n死锁是指多个进程相互等待对方释放资源而无法继续执行的状态。死锁的产生需要同时满足\n四个必要条件：\n互斥条件、占有并等待条件、不可抢占条件和循环等待条件。破坏其中任意一个条件就可以\n避免死锁。\n\n银行家算法在分配资源之前判断系统是否仍处于安全状态，只有在安全状态下才真正分配资\n源，从而避免死锁。"
+        }
+      ],
+      "latencyMs": 3343,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 1,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "四个必要条件完整且与资料一致。"
+      }
+    },
+    {
+      "id": "D03",
+      "category": "DIRECT",
+      "course": "os",
+      "question": "LRU 页面置换算法的基本思想是什么？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-内存管理.docx",
+        "keyPhrases": [
+          "最近最久没有被访问"
+        ]
+      },
+      "answer": "LRU（最近最久未使用，Least Recently Used）页面置换算法的基本思想是：当需要置换页面时，淘汰最近最久没有被访问的页面 [1]。\n\n根据证据，该算法具有以下特点：\n- **性能**：其命中率通常优于 FIFO（先进先出）算法 [1]。\n- **实现代价**：由于需要记录页面的访问顺序，实现成本较高 [1]。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 1,
+          "chunkId": "6da57eea-7e3b-5db2-9ede-28c5b7d22b8b",
+          "documentId": "5ec7a9bc-a6ba-4e04-bff6-042184ac3948",
+          "documentName": "操作系统-内存管理.docx",
+          "location": "页面置换算法 · 段落 5–6",
+          "excerpt": "页面置换算法\n常见的页面置换算法包括先进先出（FIFO）、最近最久未使用（LRU）和 Clock 算法。LRU 淘汰最近最久没有被访问的页面，命中率通常优于 FIFO，但需要记录访问顺序，实现成本较高。"
+        }
+      ],
+      "latencyMs": 3937,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 1,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "准确说明淘汰最近最久没有被访问的页面。"
+      }
+    },
+    {
+      "id": "D04",
+      "category": "DIRECT",
+      "course": "os",
+      "question": "写时复制在 fork 之后什么时候才真正复制页面？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-内存管理.docx",
+        "keyPhrases": [
+          "尝试写入",
+          "只读"
+        ]
+      },
+      "answer": "写时复制（COW）在 fork 之后并不会立即复制页面，而是让父子进程共享同一批物理页面，并将这些页面标记为只读 [1]。\n\n**真正复制的时机是：当父进程或子进程任意一方尝试写入某个共享页面时**，操作系统才会复制该页面，并恢复写权限 [1]。这样做的目的是减少复制开销——只有在真正发生写入时才付出复制的代价，未被写入的页面始终保持共享 [1]。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 1,
+          "chunkId": "ad29fc83-666e-59ac-a796-830a60217909",
+          "documentId": "5ec7a9bc-a6ba-4e04-bff6-042184ac3948",
+          "documentName": "操作系统-内存管理.docx",
+          "location": "写时复制 · 段落 9–10",
+          "excerpt": "写时复制\n写时复制在 fork 之后让父子进程共享同一批物理页面，并把这些页面标记为只读。当任意一方尝试写入时，操作系统才复制该页面并恢复写权限，从而减少复制开销。"
+        }
+      ],
+      "latencyMs": 5094,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 1,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "明确任意一方尝试写入时才复制页面并恢复写权限。"
+      }
+    },
+    {
+      "id": "D05",
+      "category": "DIRECT",
+      "course": "os",
+      "question": "硬链接和符号链接有什么区别？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-文件系统.pptx",
+        "keyPhrases": [
+          "同一个 inode",
+          "目标路径"
+        ]
+      },
+      "answer": "根据证据，硬链接和符号链接的主要区别如下：\n\n**1. 指向方式不同**\n- 硬链接直接指向同一个 inode [1]。结合文件系统知识，inode 记录文件的元数据，目录项保存文件名与 inode 编号的对应关系 [2]，因此硬链接本质上是多个目录项指向同一个 inode。\n- 符号链接保存的是目标路径 [1]。\n\n**2. 目标删除后的行为不同**\n- 硬链接：删除其中一个链接不会删除文件数据 [1]。\n- 符号链接：目标文件被删除后，符号链接随之失效 [1]。\n\n**3. 跨文件系统能力不同**\n- 硬链接不能跨越文件系统 [1]。\n- 符号链接可以指向任意路径 [1]。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 1,
+          "chunkId": "bf8d37a3-3aee-5557-8973-6036d6524f0b",
+          "documentId": "8f0b74ae-cf7d-4457-961b-3052bd0ca45b",
+          "documentName": "操作系统-文件系统.pptx",
+          "location": "幻灯片 2",
+          "excerpt": "硬链接与符号链接\n硬链接直接指向同一个 inode，删除其中一个链接不会删除文件数据。\n符号链接保存目标路径，目标文件被删除后符号链接随之失效。\n硬链接不能跨越文件系统，符号链接可以指向任意路径。"
+        },
+        {
+          "number": 2,
+          "chunkId": "83de24c3-14ea-530b-a1a4-590461b85b82",
+          "documentId": "8f0b74ae-cf7d-4457-961b-3052bd0ca45b",
+          "documentName": "操作系统-文件系统.pptx",
+          "location": "幻灯片 1",
+          "excerpt": "文件与 inode\n文件系统使用 inode 记录文件的元数据，包括权限、所有者、大小和时间戳。\n文件内容保存在数据块中，inode 记录数据块的位置。\n目录项保存文件名与 inode 编号的对应关系。"
+        }
+      ],
+      "latencyMs": 5250,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 2,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "指向方式、删除后行为和跨文件系统能力均与资料一致。"
+      }
+    },
+    {
+      "id": "D06",
+      "category": "DIRECT",
+      "course": "os",
+      "question": "日志文件系统如何保证崩溃后的一致性？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-文件系统.pptx",
+        "keyPhrases": [
+          "写入日志",
+          "重放或撤销"
+        ]
+      },
+      "answer": "日志文件系统通过**先写日志、后改数据**的方式保证崩溃后的一致性：系统会把即将进行的修改先写入日志，然后再修改实际数据 [1]。当系统发生崩溃后，可以根据日志**重放或撤销**相应的操作，从而恢复文件系统的一致性 [1]。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 1,
+          "chunkId": "cd01019a-42ef-5f9a-9c7c-c3dc9d9bc9fa",
+          "documentId": "8f0b74ae-cf7d-4457-961b-3052bd0ca45b",
+          "documentName": "操作系统-文件系统.pptx",
+          "location": "幻灯片 3",
+          "excerpt": "日志文件系统\n日志文件系统先把即将进行的修改写入日志，再修改实际数据。\n系统崩溃后可以根据日志重放或撤销操作，恢复文件系统的一致性。"
+        }
+      ],
+      "latencyMs": 3812,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 1,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "先写入日志再修改数据，崩溃后重放或撤销。"
+      }
+    },
+    {
+      "id": "D07",
+      "category": "DIRECT",
+      "course": "ds",
+      "question": "二叉搜索树的中序遍历结果有什么特点？平均查找复杂度是多少？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-树与二叉树.pdf",
+        "keyPhrases": [
+          "递增有序序列",
+          "O(log n)"
+        ]
+      },
+      "answer": "**中序遍历的特点：** 对二叉搜索树进行中序遍历，可以得到一个递增有序序列 [1]。这是因为二叉搜索树满足左子树所有结点值小于根结点、右子树所有结点值大于根结点的性质 [1]。\n\n**平均查找复杂度：** 在随机插入的情况下，二叉搜索树的平均查找时间复杂度为 O(log n) [1]。\n\n需要注意的是，如果按递增顺序插入结点，树会退化为链表，此时查找时间复杂度会退化为 O(n) [1]。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 1,
+          "chunkId": "e0a69484-c90d-52de-9a6b-6b0d874dd7b6",
+          "documentId": "469ca2ec-67f1-4002-bce4-3556b2690ade",
+          "documentName": "数据结构-树与二叉树.pdf",
+          "location": "第 1 页",
+          "excerpt": "第一章 二叉搜索树\n\n二叉搜索树满足左子树所有结点值小于根结点、右子树所有结点值大于根结点。对二叉搜索\n树进行中序遍历，\n可以得到一个递增有序序列。\n\n在随机插入的情况下，二叉搜索树的平均查找时间复杂度为 O(log\nn)。如果按递增顺序插入结点，树会退化为\n链表，查找时间复杂度退化为 O(n)。"
+        }
+      ],
+      "latencyMs": 4280,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 1,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "中序遍历得到递增有序序列，平均查找 O(log n)，并补充退化情形。"
+      }
+    },
+    {
+      "id": "D08",
+      "category": "DIRECT",
+      "course": "ds",
+      "question": "AVL 树为什么要保持平衡？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-树与二叉树.pdf",
+        "keyPhrases": [
+          "高度差不超过 1",
+          "O(log n)"
+        ]
+      },
+      "answer": "AVL 树保持平衡的原因主要有两点：\n\n**1. 避免二叉搜索树退化**\n\n普通的二叉搜索树在随机插入时平均查找时间复杂度为 O(log n)，但如果按递增顺序插入结点，树会退化为链表，查找时间复杂度退化为 O(n) [2]。保持平衡正是为了避免这种最坏情况下的性能退化。\n\n**2. 保证操作的时间复杂度**\n\nAVL 树通过旋转操作保持任意结点左右子树的高度差不超过 1，从而保证查找、插入和删除的时间复杂度都是 O(log n) [1]。\n\n总结：平衡的目的是防止树结构退化为类似链表的形态 [2]，使查找、插入、删除等操作始终维持在对数级别的时间复杂度 [1]。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 2,
+          "chunkId": "e0a69484-c90d-52de-9a6b-6b0d874dd7b6",
+          "documentId": "469ca2ec-67f1-4002-bce4-3556b2690ade",
+          "documentName": "数据结构-树与二叉树.pdf",
+          "location": "第 1 页",
+          "excerpt": "第一章 二叉搜索树\n\n二叉搜索树满足左子树所有结点值小于根结点、右子树所有结点值大于根结点。对二叉搜索\n树进行中序遍历，\n可以得到一个递增有序序列。\n\n在随机插入的情况下，二叉搜索树的平均查找时间复杂度为 O(log\nn)。如果按递增顺序插入结点，树会退化为\n链表，查找时间复杂度退化为 O(n)。"
+        },
+        {
+          "number": 1,
+          "chunkId": "9cf16807-5b72-5894-99e6-84a4b9eea9bb",
+          "documentId": "469ca2ec-67f1-4002-bce4-3556b2690ade",
+          "documentName": "数据结构-树与二叉树.pdf",
+          "location": "第 2 页",
+          "excerpt": "第二章 平衡二叉树与堆\n\n平衡二叉树（AVL 树）通过旋转操作保持任意结点左右子树的高度差不超过\n1，从而保证查找、插入和删除的\n时间复杂度都是 O(log n)。\n\n堆是一种完全二叉树。最大堆中每个结点都不小于它的子结点，堆顶就是最大元素；最小堆\n则相反。堆排序利用\n堆顶元素实现选择排序。"
+        }
+      ],
+      "latencyMs": 8014,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 2,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "说明高度差不超过 1 与 O(log n) 的保证，并解释退化风险。"
+      }
+    },
+    {
+      "id": "D09",
+      "category": "DIRECT",
+      "course": "ds",
+      "question": "快速排序和归并排序在稳定性和辅助空间上有什么区别？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-排序与查找.docx",
+        "keyPhrases": [
+          "不稳定",
+          "稳定",
+          "O(n)"
+        ]
+      },
+      "answer": "根据证据，两者的区别如下：\n\n**稳定性**\n- 归并排序是稳定排序 [1]。\n- 快速排序属于不稳定排序 [2]。\n- 因此在稳定性上，归并排序稳定，快速排序不稳定。\n\n**辅助空间**\n- 归并排序需要 O(n) 的辅助空间 [1]。\n- 证据中没有给出快速排序的辅助空间信息 [2]，因此无法依据证据对两者在辅助空间上作进一步对比。\n\n**补充（时间复杂度背景）**：归并排序时间复杂度恒为 O(n log n) [1]；快速排序平均为 O(n log n)，最坏退化为 O(n²) [2]。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 1,
+          "chunkId": "a2ccc2a8-9234-5f62-81e3-189bae13d930",
+          "documentId": "462b2d54-3fd9-465d-901d-e201ab3bbe7f",
+          "documentName": "数据结构-排序与查找.docx",
+          "location": "归并排序 · 段落 3–4",
+          "excerpt": "归并排序\n归并排序把序列不断二分后合并有序子序列。它是稳定排序，时间复杂度恒为 O(n log n)，但需要 O(n) 的辅助空间。"
+        },
+        {
+          "number": 2,
+          "chunkId": "92b1f2dd-db1c-50b9-9dfd-2e5fa0c9ee08",
+          "documentId": "462b2d54-3fd9-465d-901d-e201ab3bbe7f",
+          "documentName": "数据结构-排序与查找.docx",
+          "location": "快速排序 · 段落 1–2",
+          "excerpt": "快速排序\n快速排序选择一个基准元素，把序列划分为小于基准和大于基准的两部分，再递归排序。平均时间复杂度为 O(n log n)，最坏情况下退化为 O(n^2)，属于不稳定排序。"
+        }
+      ],
+      "latencyMs": 5608,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 2,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "稳定性与归并排序 O(n) 辅助空间正确；资料未给出快速排序辅助空间，回答如实说明未作对比。"
+      }
+    },
+    {
+      "id": "D10",
+      "category": "DIRECT",
+      "course": "ds",
+      "question": "二分查找的前提条件是什么？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-排序与查找.docx",
+        "keyPhrases": [
+          "已经有序"
+        ]
+      },
+      "answer": "二分查找的前提条件是**数组必须已经有序** [1]。在无序数组上不能直接使用二分查找 [1]。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 1,
+          "chunkId": "098e403e-7ff3-5aed-9af0-2a6aa7340e16",
+          "documentId": "462b2d54-3fd9-465d-901d-e201ab3bbe7f",
+          "documentName": "数据结构-排序与查找.docx",
+          "location": "二分查找 · 段落 7–8",
+          "excerpt": "二分查找\n二分查找要求数组已经有序。每次比较后查找区间缩小一半，时间复杂度为 O(log n)；在无序数组上不能直接使用。"
+        }
+      ],
+      "latencyMs": 3453,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 1,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "前提条件为数组已经有序。"
+      }
+    },
+    {
+      "id": "D11",
+      "category": "DIRECT",
+      "course": "ds",
+      "question": "广度优先搜索和深度优先搜索分别使用什么数据结构？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-图与最短路径.pptx",
+        "keyPhrases": [
+          "队列",
+          "栈"
+        ]
+      },
+      "answer": "根据证据：\n\n- **广度优先搜索（BFS）使用队列**保存待访问结点，按层访问 [1]。\n- **深度优先搜索（DFS）使用栈或递归实现**，沿着一条路径深入到尽头后回溯 [2]。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 1,
+          "chunkId": "8af06726-1ae4-5c00-92c2-2926dccf0073",
+          "documentId": "34a7b461-5226-4a1d-8a8f-9c4035a5768a",
+          "documentName": "数据结构-图与最短路径.pptx",
+          "location": "幻灯片 2",
+          "excerpt": "广度优先搜索\n广度优先搜索（BFS）使用队列保存待访问结点，按层访问。\n在无权图中，BFS 第一次到达某个结点时的层数就是最短路径长度。"
+        },
+        {
+          "number": 2,
+          "chunkId": "e81cc343-0e4e-5766-a64f-7dfbf5b679c3",
+          "documentId": "34a7b461-5226-4a1d-8a8f-9c4035a5768a",
+          "documentName": "数据结构-图与最短路径.pptx",
+          "location": "幻灯片 3",
+          "excerpt": "深度优先搜索\n深度优先搜索（DFS）使用栈或递归实现，沿着一条路径深入到尽头后回溯。\nDFS 常用于拓扑排序、连通性判断和寻找环。"
+        }
+      ],
+      "latencyMs": 3530,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 2,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "BFS 使用队列、DFS 使用栈或递归，与资料一致。"
+      }
+    },
+    {
+      "id": "D12",
+      "category": "DIRECT",
+      "course": "ds",
+      "question": "Dijkstra 算法的适用条件是什么？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-图与最短路径.pptx",
+        "keyPhrases": [
+          "边权非负"
+        ]
+      },
+      "answer": "Dijkstra 算法的适用条件是：求解**边权非负**的图中的**单源最短路径**问题 [1]。此外，配合优先队列使用可以获得较高的效率 [1]。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 1,
+          "chunkId": "a0e29bd8-5a99-506a-9c2f-c4f3ba522aeb",
+          "documentId": "34a7b461-5226-4a1d-8a8f-9c4035a5768a",
+          "documentName": "数据结构-图与最短路径.pptx",
+          "location": "幻灯片 4",
+          "excerpt": "最短路径与拓扑排序\nDijkstra 算法用于边权非负的单源最短路径，配合优先队列可以获得较高的效率。\n拓扑排序要求有向无环图，如果图中存在环则不存在拓扑序列。"
+        }
+      ],
+      "latencyMs": 3093,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 1,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "适用条件为边权非负的单源最短路径。"
+      }
+    },
+    {
+      "id": "F01",
+      "category": "FOLLOW_UP",
+      "course": "os",
+      "question": "那它们之间如何交换数据？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-进程与线程.pdf",
+        "keyPhrases": [
+          "管道",
+          "共享内存"
+        ]
+      },
+      "answer": "由于每个进程拥有独立的虚拟地址空间，进程之间不能直接访问对方的内存 [2]，因此进程间交换数据必须借助操作系统提供的进程间通信（IPC）机制。\n\n常见的进程间通信方式包括 [1]：\n- **管道**\n- **消息队列**\n- **共享内存**\n- **套接字**\n\n其中，共享内存的传输速度最快，但需要信号量等同步机制来保证对共享区域的互斥访问 [1]。\n\n另外，如果“它们”指的是同一进程内的线程，则情况不同：同一进程中的线程共享地址空间、文件描述符和信号处理函数 [2]，因此它们可以直接通过共享的地址空间交换数据，而无需上述 IPC 机制。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 2,
+          "chunkId": "2a129e4f-7c35-5a51-ad08-003586aea62e",
+          "documentId": "c4930339-18ef-466c-be40-8b21a4a0db69",
+          "documentName": "操作系统-进程与线程.pdf",
+          "location": "第 1 页",
+          "excerpt": "第一章 进程与线程\n\n进程是程序的一次执行过程，是操作系统进行资源分配和调度的基本单位。每个进程都拥有\n独立的虚拟地址空间，\n进程之间不能直接访问对方的内存。\n\n线程是进程内的一条执行流，是 CPU\n调度的基本单位。同一进程中的线程共享地址空间、文件描述符和信号处理\n函数，但每个线程都拥有独立的程序计数器、寄存器和栈。"
+        },
+        {
+          "number": 1,
+          "chunkId": "dbf19457-7d87-5d18-a704-284625c645d2",
+          "documentId": "c4930339-18ef-466c-be40-8b21a4a0db69",
+          "documentName": "操作系统-进程与线程.pdf",
+          "location": "第 2 页",
+          "excerpt": "第二章 进程状态与通信\n\n进程在就绪、运行和阻塞三种基本状态之间转换。就绪进程等待调度程序分配处理器，运行\n进程占用处理器，\n阻塞进程等待某个事件完成。\n\n进程间通信的常见方式包括管道、消息队列、共享内存和套接字。共享内存的传输速度最快\n，但需要信号量等\n同步机制保证互斥访问。"
+        }
+      ],
+      "latencyMs": 8656,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 2,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "追问改写正确，列出管道与共享内存等进程间通信方式，并区分线程共享地址空间的情形。"
+      }
+    },
+    {
+      "id": "F02",
+      "category": "FOLLOW_UP",
+      "course": "os",
+      "question": "如果目标文件被删除，哪一种链接会失效？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-文件系统.pptx",
+        "keyPhrases": [
+          "符号链接",
+          "失效"
+        ]
+      },
+      "answer": "**符号链接会失效。**\n\n根据证据，符号链接保存的是目标路径，当目标文件被删除后，符号链接随之失效 [1]。\n\n相比之下，硬链接直接指向同一个 inode，删除其中一个链接并不会删除文件数据 [1]，因此硬链接不会因目标文件被删除而失效。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 1,
+          "chunkId": "bf8d37a3-3aee-5557-8973-6036d6524f0b",
+          "documentId": "8f0b74ae-cf7d-4457-961b-3052bd0ca45b",
+          "documentName": "操作系统-文件系统.pptx",
+          "location": "幻灯片 2",
+          "excerpt": "硬链接与符号链接\n硬链接直接指向同一个 inode，删除其中一个链接不会删除文件数据。\n符号链接保存目标路径，目标文件被删除后符号链接随之失效。\n硬链接不能跨越文件系统，符号链接可以指向任意路径。"
+        }
+      ],
+      "latencyMs": 5812,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 1,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "正确指出目标文件删除后符号链接失效。"
+      }
+    },
+    {
+      "id": "F03",
+      "category": "FOLLOW_UP",
+      "course": "ds",
+      "question": "如果按递增顺序插入结点，会发生什么？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-树与二叉树.pdf",
+        "keyPhrases": [
+          "退化为",
+          "O(n)"
+        ]
+      },
+      "answer": "如果按递增顺序向二叉搜索树插入结点，树会退化为链表，查找时间复杂度由随机插入时的平均 O(log n) 退化为 O(n) [1]。\n\n对比之下，平衡二叉树（AVL 树）通过旋转操作保持任意结点左右子树的高度差不超过 1，可以保证查找、插入和删除的时间复杂度始终为 O(log n)，从而避免这种退化 [3]。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 1,
+          "chunkId": "e0a69484-c90d-52de-9a6b-6b0d874dd7b6",
+          "documentId": "469ca2ec-67f1-4002-bce4-3556b2690ade",
+          "documentName": "数据结构-树与二叉树.pdf",
+          "location": "第 1 页",
+          "excerpt": "第一章 二叉搜索树\n\n二叉搜索树满足左子树所有结点值小于根结点、右子树所有结点值大于根结点。对二叉搜索\n树进行中序遍历，\n可以得到一个递增有序序列。\n\n在随机插入的情况下，二叉搜索树的平均查找时间复杂度为 O(log\nn)。如果按递增顺序插入结点，树会退化为\n链表，查找时间复杂度退化为 O(n)。"
+        },
+        {
+          "number": 3,
+          "chunkId": "9cf16807-5b72-5894-99e6-84a4b9eea9bb",
+          "documentId": "469ca2ec-67f1-4002-bce4-3556b2690ade",
+          "documentName": "数据结构-树与二叉树.pdf",
+          "location": "第 2 页",
+          "excerpt": "第二章 平衡二叉树与堆\n\n平衡二叉树（AVL 树）通过旋转操作保持任意结点左右子树的高度差不超过\n1，从而保证查找、插入和删除的\n时间复杂度都是 O(log n)。\n\n堆是一种完全二叉树。最大堆中每个结点都不小于它的子结点，堆顶就是最大元素；最小堆\n则相反。堆排序利用\n堆顶元素实现选择排序。"
+        }
+      ],
+      "latencyMs": 6828,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 2,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "正确指出按递增顺序插入会退化为链表、复杂度 O(n)。"
+      }
+    },
+    {
+      "id": "F04",
+      "category": "FOLLOW_UP",
+      "course": "ds",
+      "question": "其中哪一种是稳定排序？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-排序与查找.docx",
+        "keyPhrases": [
+          "归并排序",
+          "稳定"
+        ]
+      },
+      "answer": "其中稳定排序是**归并排序**。证据指出，归并排序把序列不断二分后合并有序子序列，它是稳定排序 [1]。\n\n作为对比，快速排序属于不稳定排序 [2]，堆排序也属于不稳定排序 [3]。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 1,
+          "chunkId": "a2ccc2a8-9234-5f62-81e3-189bae13d930",
+          "documentId": "462b2d54-3fd9-465d-901d-e201ab3bbe7f",
+          "documentName": "数据结构-排序与查找.docx",
+          "location": "归并排序 · 段落 3–4",
+          "excerpt": "归并排序\n归并排序把序列不断二分后合并有序子序列。它是稳定排序，时间复杂度恒为 O(n log n)，但需要 O(n) 的辅助空间。"
+        },
+        {
+          "number": 2,
+          "chunkId": "92b1f2dd-db1c-50b9-9dfd-2e5fa0c9ee08",
+          "documentId": "462b2d54-3fd9-465d-901d-e201ab3bbe7f",
+          "documentName": "数据结构-排序与查找.docx",
+          "location": "快速排序 · 段落 1–2",
+          "excerpt": "快速排序\n快速排序选择一个基准元素，把序列划分为小于基准和大于基准的两部分，再递归排序。平均时间复杂度为 O(n log n)，最坏情况下退化为 O(n^2)，属于不稳定排序。"
+        },
+        {
+          "number": 3,
+          "chunkId": "808f3cce-043b-5294-a76b-d4403428ad8d",
+          "documentId": "462b2d54-3fd9-465d-901d-e201ab3bbe7f",
+          "documentName": "数据结构-排序与查找.docx",
+          "location": "堆排序 · 段落 5–6",
+          "excerpt": "堆排序\n堆排序先建立堆，然后反复取出堆顶元素并调整剩余元素。时间复杂度为 O(n log n)，空间复杂度为 O(1)，属于不稳定排序。"
+        }
+      ],
+      "latencyMs": 7108,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 3,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "正确指出归并排序稳定，并对比快速排序与堆排序。"
+      }
+    },
+    {
+      "id": "I01",
+      "category": "INSUFFICIENT",
+      "course": "os",
+      "question": "本课程资料中如何配置 Nginx 反向代理？",
+      "expectedOutcome": "REFUSAL",
+      "expectedEvidence": null,
+      "answer": "未在当前课程资料中找到足够依据，请调整问题或联系教师补充资料。",
+      "refusal": true,
+      "model": "glm-5.4",
+      "citations": [],
+      "latencyMs": 858,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 0,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": false,
+        "keyPhrasesInAnswer": false
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "资料未覆盖 Nginx 配置，正确拒答。"
+      }
+    },
+    {
+      "id": "I02",
+      "category": "INSUFFICIENT",
+      "course": "os",
+      "question": "Linux 完全公平调度器使用什么数据结构实现？",
+      "expectedOutcome": "REFUSAL",
+      "expectedEvidence": null,
+      "answer": "未在当前课程资料中找到足够依据，请调整问题或联系教师补充资料。",
+      "refusal": true,
+      "model": "glm-5.4",
+      "citations": [],
+      "latencyMs": 3608,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 0,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": false,
+        "keyPhrasesInAnswer": false
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "资料未覆盖完全公平调度器，正确拒答。"
+      }
+    },
+    {
+      "id": "I03",
+      "category": "INSUFFICIENT",
+      "course": "ds",
+      "question": "红黑树与 AVL 树在旋转次数上的具体差异是什么？",
+      "expectedOutcome": "REFUSAL",
+      "expectedEvidence": null,
+      "answer": "未在当前课程资料中找到足够依据，请调整问题或联系教师补充资料。",
+      "refusal": true,
+      "model": "glm-5.4",
+      "citations": [],
+      "latencyMs": 3750,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 0,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": false,
+        "keyPhrasesInAnswer": false
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "资料未涉及红黑树与 AVL 树旋转次数差异，正确拒答。"
+      }
+    },
+    {
+      "id": "I04",
+      "category": "INSUFFICIENT",
+      "course": "ds",
+      "question": "如何用动态规划求解最长公共子序列？",
+      "expectedOutcome": "REFUSAL",
+      "expectedEvidence": null,
+      "answer": "未在当前课程资料中找到足够依据，请调整问题或联系教师补充资料。",
+      "refusal": true,
+      "model": "glm-5.4",
+      "citations": [],
+      "latencyMs": 3358,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 0,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": false,
+        "keyPhrasesInAnswer": false
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "资料未覆盖动态规划与最长公共子序列，正确拒答。"
+      }
+    },
+    {
+      "id": "C01",
+      "category": "CITATION_BOUNDARY",
+      "course": "os",
+      "question": "线程是否拥有独立的地址空间？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-进程与线程.pdf",
+        "keyPhrases": [
+          "共享地址空间"
+        ]
+      },
+      "answer": "不，线程不拥有独立的地址空间。\n\n根据证据，只有进程才拥有独立的虚拟地址空间，进程之间不能直接访问对方的内存 [1]。而线程是进程内的一条执行流，同一进程中的线程共享地址空间、文件描述符和信号处理函数 [1]。\n\n不过，虽然地址空间是共享的，每个线程仍拥有自己独立的程序计数器、寄存器和栈 [1]。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 1,
+          "chunkId": "2a129e4f-7c35-5a51-ad08-003586aea62e",
+          "documentId": "c4930339-18ef-466c-be40-8b21a4a0db69",
+          "documentName": "操作系统-进程与线程.pdf",
+          "location": "第 1 页",
+          "excerpt": "第一章 进程与线程\n\n进程是程序的一次执行过程，是操作系统进行资源分配和调度的基本单位。每个进程都拥有\n独立的虚拟地址空间，\n进程之间不能直接访问对方的内存。\n\n线程是进程内的一条执行流，是 CPU\n调度的基本单位。同一进程中的线程共享地址空间、文件描述符和信号处理\n函数，但每个线程都拥有独立的程序计数器、寄存器和栈。"
+        }
+      ],
+      "latencyMs": 3875,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 1,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "正确说明线程共享地址空间、仅执行相关资源独立。"
+      }
+    },
+    {
+      "id": "C02",
+      "category": "CITATION_BOUNDARY",
+      "course": "os",
+      "question": "分页和分段在地址空间划分方式上有什么不同？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-内存管理.docx",
+        "keyPhrases": [
+          "固定大小的页",
+          "逻辑单元"
+        ]
+      },
+      "answer": "分页和分段在地址空间划分方式上的主要区别如下：\n\n1. **划分依据不同**\n   - 分页是将进程的虚拟地址空间划分为**固定大小的页**，同时把物理内存划分为同样大小的页框，并通过页表记录页与页框的映射关系 [1]。\n   - 分段是按照**程序的逻辑单元**划分地址空间，每个段有独立的段基址和段长 [2]。\n\n2. **大小是否固定**\n   - 分页的划分单位（页）大小固定 [1]。\n   - 分段的划分单位（段）大小不固定，由各段的段长决定 [2]。\n\n3. **附带特性不同**\n   - 分段便于实现共享和保护，但容易产生外部碎片 [2]。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 1,
+          "chunkId": "ace2229e-e836-5223-8eb1-d6da0a3940c8",
+          "documentId": "5ec7a9bc-a6ba-4e04-bff6-042184ac3948",
+          "documentName": "操作系统-内存管理.docx",
+          "location": "分页与地址转换 · 段落 1–2",
+          "excerpt": "分页与地址转换\n分页把进程的虚拟地址空间划分为固定大小的页，把物理内存划分为同样大小的页框，页表记录页与页框的映射关系。"
+        },
+        {
+          "number": 2,
+          "chunkId": "6776feeb-90e5-562e-9545-d9108c8f840c",
+          "documentId": "5ec7a9bc-a6ba-4e04-bff6-042184ac3948",
+          "documentName": "操作系统-内存管理.docx",
+          "location": "分段管理 · 段落 7–8",
+          "excerpt": "分段管理\n分段按照程序的逻辑单元划分地址空间，每个段有独立的段基址和段长。分段便于实现共享和保护，但容易产生外部碎片。"
+        }
+      ],
+      "latencyMs": 5703,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 2,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "分页固定大小的页与分段按逻辑单元划分均正确。"
+      }
+    },
+    {
+      "id": "C03",
+      "category": "CITATION_BOUNDARY",
+      "course": "ds",
+      "question": "堆排序是稳定排序吗？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-排序与查找.docx",
+        "keyPhrases": [
+          "不稳定"
+        ]
+      },
+      "answer": "堆排序不是稳定排序，它属于不稳定排序 [1]。根据证据，堆排序先建立堆，然后反复取出堆顶元素并调整剩余元素，其时间复杂度为 O(n log n)，空间复杂度为 O(1) [1]。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 1,
+          "chunkId": "808f3cce-043b-5294-a76b-d4403428ad8d",
+          "documentId": "462b2d54-3fd9-465d-901d-e201ab3bbe7f",
+          "documentName": "数据结构-排序与查找.docx",
+          "location": "堆排序 · 段落 5–6",
+          "excerpt": "堆排序\n堆排序先建立堆，然后反复取出堆顶元素并调整剩余元素。时间复杂度为 O(n log n)，空间复杂度为 O(1)，属于不稳定排序。"
+        }
+      ],
+      "latencyMs": 3797,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 1,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "正确说明堆排序属于不稳定排序。"
+      }
+    },
+    {
+      "id": "C04",
+      "category": "CITATION_BOUNDARY",
+      "course": "ds",
+      "question": "B+ 树的数据存放在哪些结点中？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-树与二叉树.pdf",
+        "keyPhrases": [
+          "叶子结点"
+        ]
+      },
+      "answer": "B+ 树把全部数据存放在**叶子结点**中，并用链表把叶子结点按顺序连接起来；非叶子结点只保存索引键，不存放数据 [1]。因此 B+ 树非常适合磁盘索引和范围查询 [1]。",
+      "refusal": false,
+      "model": "glm-5.4",
+      "citations": [
+        {
+          "number": 1,
+          "chunkId": "0d453905-deb9-59b2-b5dd-32ff70f5cd3b",
+          "documentId": "469ca2ec-67f1-4002-bce4-3556b2690ade",
+          "documentName": "数据结构-树与二叉树.pdf",
+          "location": "第 3 页",
+          "excerpt": "第三章 哈夫曼树与 B+ 树\n\n哈夫曼树是带权路径长度最小的二叉树，叶子结点的权值越大路径越短，常用于构造无歧义\n的前缀编码。\n\nB+\n树把全部数据存放在叶子结点中，并用链表把叶子结点按顺序连接起来，非叶子结点只保存\n索引键，因此\n非常适合磁盘索引和范围查询。"
+        }
+      ],
+      "latencyMs": 3750,
+      "checks": {
+        "outcomeMatches": true,
+        "citationCount": 1,
+        "citationsInCourse": true,
+        "excerptsMatchDocuments": true,
+        "expectedDocumentCited": true,
+        "keyPhrasesInAnswer": true
+      },
+      "failureReason": null,
+      "manual": {
+        "verdict": "PASS",
+        "note": "正确说明数据存放在叶子结点、非叶子结点只保存索引键。"
+      }
+    }
+  ]
+}

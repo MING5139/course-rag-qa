@@ -1,0 +1,281 @@
+{
+  "version": 1,
+  "courses": [
+    {
+      "key": "os",
+      "name": "操作系统",
+      "documents": [
+        "操作系统-进程与线程.pdf",
+        "操作系统-内存管理.docx",
+        "操作系统-文件系统.pptx"
+      ]
+    },
+    {
+      "key": "ds",
+      "name": "数据结构",
+      "documents": [
+        "数据结构-树与二叉树.pdf",
+        "数据结构-排序与查找.docx",
+        "数据结构-图与最短路径.pptx"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "D01",
+      "category": "DIRECT",
+      "course": "os",
+      "question": "进程和线程在地址空间上有什么区别？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-进程与线程.pdf",
+        "keyPhrases": ["独立的虚拟地址空间", "共享地址空间"]
+      }
+    },
+    {
+      "id": "D02",
+      "category": "DIRECT",
+      "course": "os",
+      "question": "死锁的四个必要条件是什么？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-进程与线程.pdf",
+        "keyPhrases": ["互斥", "占有并等待", "不可抢占", "循环等待"]
+      }
+    },
+    {
+      "id": "D03",
+      "category": "DIRECT",
+      "course": "os",
+      "question": "LRU 页面置换算法的基本思想是什么？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-内存管理.docx",
+        "keyPhrases": ["最近最久没有被访问"]
+      }
+    },
+    {
+      "id": "D04",
+      "category": "DIRECT",
+      "course": "os",
+      "question": "写时复制在 fork 之后什么时候才真正复制页面？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-内存管理.docx",
+        "keyPhrases": ["尝试写入", "只读"]
+      }
+    },
+    {
+      "id": "D05",
+      "category": "DIRECT",
+      "course": "os",
+      "question": "硬链接和符号链接有什么区别？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-文件系统.pptx",
+        "keyPhrases": ["同一个 inode", "目标路径"]
+      }
+    },
+    {
+      "id": "D06",
+      "category": "DIRECT",
+      "course": "os",
+      "question": "日志文件系统如何保证崩溃后的一致性？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-文件系统.pptx",
+        "keyPhrases": ["写入日志", "重放或撤销"]
+      }
+    },
+    {
+      "id": "D07",
+      "category": "DIRECT",
+      "course": "ds",
+      "question": "二叉搜索树的中序遍历结果有什么特点？平均查找复杂度是多少？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-树与二叉树.pdf",
+        "keyPhrases": ["递增有序序列", "O(log n)"]
+      }
+    },
+    {
+      "id": "D08",
+      "category": "DIRECT",
+      "course": "ds",
+      "question": "AVL 树为什么要保持平衡？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-树与二叉树.pdf",
+        "keyPhrases": ["高度差不超过 1", "O(log n)"]
+      }
+    },
+    {
+      "id": "D09",
+      "category": "DIRECT",
+      "course": "ds",
+      "question": "快速排序和归并排序在稳定性和辅助空间上有什么区别？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-排序与查找.docx",
+        "keyPhrases": ["不稳定", "稳定", "O(n)"]
+      }
+    },
+    {
+      "id": "D10",
+      "category": "DIRECT",
+      "course": "ds",
+      "question": "二分查找的前提条件是什么？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-排序与查找.docx",
+        "keyPhrases": ["已经有序"]
+      }
+    },
+    {
+      "id": "D11",
+      "category": "DIRECT",
+      "course": "ds",
+      "question": "广度优先搜索和深度优先搜索分别使用什么数据结构？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-图与最短路径.pptx",
+        "keyPhrases": ["队列", "栈"]
+      }
+    },
+    {
+      "id": "D12",
+      "category": "DIRECT",
+      "course": "ds",
+      "question": "Dijkstra 算法的适用条件是什么？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-图与最短路径.pptx",
+        "keyPhrases": ["边权非负"]
+      }
+    },
+    {
+      "id": "F01",
+      "category": "FOLLOW_UP",
+      "course": "os",
+      "followUpOf": "D01",
+      "question": "那它们之间如何交换数据？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-进程与线程.pdf",
+        "keyPhrases": ["管道", "共享内存"]
+      }
+    },
+    {
+      "id": "F02",
+      "category": "FOLLOW_UP",
+      "course": "os",
+      "followUpOf": "D05",
+      "question": "如果目标文件被删除，哪一种链接会失效？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-文件系统.pptx",
+        "keyPhrases": ["符号链接", "失效"]
+      }
+    },
+    {
+      "id": "F03",
+      "category": "FOLLOW_UP",
+      "course": "ds",
+      "followUpOf": "D07",
+      "question": "如果按递增顺序插入结点，会发生什么？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-树与二叉树.pdf",
+        "keyPhrases": ["退化为", "O(n)"]
+      }
+    },
+    {
+      "id": "F04",
+      "category": "FOLLOW_UP",
+      "course": "ds",
+      "followUpOf": "D09",
+      "question": "其中哪一种是稳定排序？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-排序与查找.docx",
+        "keyPhrases": ["归并排序", "稳定"]
+      }
+    },
+    {
+      "id": "I01",
+      "category": "INSUFFICIENT",
+      "course": "os",
+      "question": "本课程资料中如何配置 Nginx 反向代理？",
+      "expectedOutcome": "REFUSAL",
+      "expectedEvidence": null
+    },
+    {
+      "id": "I02",
+      "category": "INSUFFICIENT",
+      "course": "os",
+      "question": "Linux 完全公平调度器使用什么数据结构实现？",
+      "expectedOutcome": "REFUSAL",
+      "expectedEvidence": null
+    },
+    {
+      "id": "I03",
+      "category": "INSUFFICIENT",
+      "course": "ds",
+      "question": "红黑树与 AVL 树在旋转次数上的具体差异是什么？",
+      "expectedOutcome": "REFUSAL",
+      "expectedEvidence": null
+    },
+    {
+      "id": "I04",
+      "category": "INSUFFICIENT",
+      "course": "ds",
+      "question": "如何用动态规划求解最长公共子序列？",
+      "expectedOutcome": "REFUSAL",
+      "expectedEvidence": null
+    },
+    {
+      "id": "C01",
+      "category": "CITATION_BOUNDARY",
+      "course": "os",
+      "question": "线程是否拥有独立的地址空间？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-进程与线程.pdf",
+        "keyPhrases": ["共享地址空间"]
+      }
+    },
+    {
+      "id": "C02",
+      "category": "CITATION_BOUNDARY",
+      "course": "os",
+      "question": "分页和分段在地址空间划分方式上有什么不同？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "操作系统-内存管理.docx",
+        "keyPhrases": ["固定大小的页", "逻辑单元"]
+      }
+    },
+    {
+      "id": "C03",
+      "category": "CITATION_BOUNDARY",
+      "course": "ds",
+      "question": "堆排序是稳定排序吗？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-排序与查找.docx",
+        "keyPhrases": ["不稳定"]
+      }
+    },
+    {
+      "id": "C04",
+      "category": "CITATION_BOUNDARY",
+      "course": "ds",
+      "question": "B+ 树的数据存放在哪些结点中？",
+      "expectedOutcome": "ANSWER",
+      "expectedEvidence": {
+        "document": "数据结构-树与二叉树.pdf",
+        "keyPhrases": ["叶子结点"]
+      }
+    }
+  ]
+}
