@@ -24,6 +24,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -32,6 +33,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -47,6 +49,7 @@ class ConversationServiceTest {
     @Mock RagGateway ragGateway;
     @Mock AnswerFeedbackRepository feedbackRepository;
     @Mock ConversationQuestionTransactions questionTransactions;
+    @Mock ConversationProperties properties;
     @InjectMocks ConversationService conversationService;
 
     @Test
@@ -91,7 +94,7 @@ class ConversationServiceTest {
         Conversation conversation = conversation(student, course);
         UUID readyDocumentId = UUID.randomUUID();
         PendingQuestion pending = new PendingQuestion(conversation.getId(), course.getId(), UUID.randomUUID(),
-                3, List.of(), List.of(readyDocumentId));
+                3, List.of(), List.of(readyDocumentId), Instant.now(), "新会话", null);
         when(questionTransactions.prepare(conversation.getId(), "什么是进程？", AuthenticatedUser.from(student)))
                 .thenReturn(pending);
         CitationResponse citation = new CitationResponse(
@@ -126,7 +129,7 @@ class ConversationServiceTest {
         UserAccount student = user(Role.STUDENT);
         Conversation conversation = conversation(student, course(user(Role.TEACHER)));
         PendingQuestion pending = new PendingQuestion(conversation.getId(), UUID.randomUUID(), UUID.randomUUID(),
-                1, List.of(), List.of());
+                1, List.of(), List.of(), Instant.now(), "新会话", null);
         when(questionTransactions.prepare(conversation.getId(), "问题", AuthenticatedUser.from(student)))
                 .thenReturn(pending);
         when(ragGateway.answer(any())).thenThrow(new RagServiceException("RAG 服务暂时不可用", false, true, null));
@@ -144,7 +147,7 @@ class ConversationServiceTest {
         UserAccount student = user(Role.STUDENT);
         Conversation conversation = conversation(student, course(user(Role.TEACHER)));
         PendingQuestion pending = new PendingQuestion(conversation.getId(), UUID.randomUUID(), UUID.randomUUID(),
-                1, List.of(), List.of());
+                1, List.of(), List.of(), Instant.now(), "新会话", null);
         when(questionTransactions.prepare(conversation.getId(), "问题", AuthenticatedUser.from(student)))
                 .thenReturn(pending);
         when(ragGateway.answer(any())).thenReturn(new RagQaResult("回答", true, "glm-test", List.of()));
@@ -159,6 +162,26 @@ class ConversationServiceTest {
     }
 
     @Test
+    void cleanupFailureDoesNotHideTheOriginalQuestionError() {
+        UserAccount student = user(Role.STUDENT);
+        Course course = course(user(Role.TEACHER));
+        Conversation conversation = conversation(student, course);
+        PendingQuestion pending = new PendingQuestion(conversation.getId(), course.getId(), UUID.randomUUID(),
+                1, List.of(), List.of(), Instant.now(), "新会话", null);
+        when(questionTransactions.prepare(conversation.getId(), "问题", AuthenticatedUser.from(student)))
+                .thenReturn(pending);
+        RagServiceException ragFailure = new RagServiceException("RAG 服务暂时不可用", false, true, null);
+        when(ragGateway.answer(any())).thenThrow(ragFailure);
+        IllegalStateException cleanupFailure = new IllegalStateException("清理失败");
+        doThrow(cleanupFailure).when(questionTransactions).abandon(pending);
+
+        assertThatThrownBy(() -> conversationService.ask(
+                conversation.getId(), new QuestionRequest("问题"), AuthenticatedUser.from(student)))
+                .isSameAs(ragFailure)
+                .satisfies(error -> assertThat(error.getSuppressed()).contains(cleanupFailure));
+    }
+
+    @Test
     void teacherCannotAskQuestion() {
         UserAccount teacher = user(Role.TEACHER);
 
@@ -167,6 +190,52 @@ class ConversationServiceTest {
                 .isInstanceOfSatisfying(ApiException.class, exception ->
                         assertThat(exception.getCode()).isEqualTo("FORBIDDEN"));
         verify(questionTransactions, never()).prepare(any(), any(), any());
+    }
+
+    @Test
+    void studentDeletesOwnConversation() {
+        UserAccount student = user(Role.STUDENT);
+        Course course = course(user(Role.TEACHER));
+        Conversation conversation = conversation(student, course);
+        when(resourceAccessService.requireConversationAccess(
+                conversation.getId(), AuthenticatedUser.from(student))).thenReturn(conversation);
+
+        conversationService.delete(conversation.getId(), AuthenticatedUser.from(student));
+
+        verify(conversationRepository).delete(conversation);
+        verify(conversationRepository).flush();
+    }
+
+    @Test
+    void refusesToDeleteConversationWhileAQuestionIsBeingAnswered() {
+        UserAccount student = user(Role.STUDENT);
+        Course course = course(user(Role.TEACHER));
+        Conversation conversation = conversation(student, course);
+        conversation.beginQuestion(Instant.now());
+        when(properties.getQuestionTimeout()).thenReturn(Duration.ofMinutes(5));
+        when(resourceAccessService.requireConversationAccess(
+                conversation.getId(), AuthenticatedUser.from(student))).thenReturn(conversation);
+
+        assertThatThrownBy(() -> conversationService.delete(
+                conversation.getId(), AuthenticatedUser.from(student)))
+                .isInstanceOfSatisfying(ApiException.class, exception ->
+                        assertThat(exception.getCode()).isEqualTo("CONVERSATION_BUSY"));
+        verify(conversationRepository, never()).delete(any());
+    }
+
+    @Test
+    void staleQuestionMarkerDoesNotBlockDeletion() {
+        UserAccount student = user(Role.STUDENT);
+        Course course = course(user(Role.TEACHER));
+        Conversation conversation = conversation(student, course);
+        conversation.beginQuestion(Instant.now().minus(Duration.ofMinutes(30)));
+        when(properties.getQuestionTimeout()).thenReturn(Duration.ofMinutes(5));
+        when(resourceAccessService.requireConversationAccess(
+                conversation.getId(), AuthenticatedUser.from(student))).thenReturn(conversation);
+
+        conversationService.delete(conversation.getId(), AuthenticatedUser.from(student));
+
+        verify(conversationRepository).delete(conversation);
     }
 
     @Test

@@ -8,11 +8,14 @@ import com.courserag.backend.document.DocumentStatus;
 import com.courserag.backend.rag.RagHistoryMessage;
 import com.courserag.backend.rag.RagQaResult;
 import jakarta.persistence.PessimisticLockException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -20,6 +23,7 @@ import java.util.UUID;
 
 @Service
 public class ConversationQuestionTransactions {
+    private static final Logger log = LoggerFactory.getLogger(ConversationQuestionTransactions.class);
     private static final int MAX_HISTORY_CONTENT_CODE_POINTS = 4000;
 
     private final ConversationRepository conversationRepository;
@@ -45,7 +49,7 @@ public class ConversationQuestionTransactions {
         if (!conversation.getStudent().getId().equals(user.id())) {
             throw ApiException.forbidden("RESOURCE_ACCESS_DENIED", "不能向其他学生的会话提问");
         }
-        Instant now = Instant.now();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         Instant startedAt = conversation.getQuestionStartedAt();
         if (startedAt != null && startedAt.isAfter(now.minus(properties.getQuestionTimeout()))) {
             throw ApiException.conflict("QUESTION_IN_PROGRESS", "上一个问题仍在回答中，请稍后再试");
@@ -65,10 +69,12 @@ public class ConversationQuestionTransactions {
         long userSequenceNo = messageRepository.findMaxSequenceNo(conversationId) + 1;
         Message userMessage = messageRepository.saveAndFlush(
                 Message.user(conversation, userSequenceNo, question));
+        String previousTitle = conversation.getTitle();
+        Instant previousLastQuestionAt = conversation.getLastQuestionAt();
         conversation.recordQuestion(question);
         conversation.beginQuestion(now);
         return new PendingQuestion(conversationId, conversation.getCourse().getId(), userMessage.getId(),
-                userSequenceNo, ragHistory, readyDocumentIds);
+                userSequenceNo, ragHistory, readyDocumentIds, now, previousTitle, previousLastQuestionAt);
     }
 
     @Transactional
@@ -79,13 +85,19 @@ public class ConversationQuestionTransactions {
         Message assistantMessage = messageRepository.saveAndFlush(Message.assistant(
                 conversation, pending.userSequenceNo() + 1, result.answer(), result.citations(),
                 result.model(), result.refusal()));
-        conversation.endQuestion();
+        if (!conversation.endQuestion(pending.questionStartedAt())) {
+            log.warn("Question marker was taken over by a newer question: conversationId={}", pending.conversationId());
+        }
         return new QuestionResponse(MessageResponse.from(userMessage), MessageResponse.from(assistantMessage));
     }
 
     @Transactional
     public void abandon(PendingQuestion pending) {
-        conversationRepository.findById(pending.conversationId()).ifPresent(Conversation::endQuestion);
+        conversationRepository.findById(pending.conversationId()).ifPresent(conversation -> {
+            if (conversation.endQuestion(pending.questionStartedAt())) {
+                conversation.restoreQuestionRecord(pending.previousTitle(), pending.previousLastQuestionAt());
+            }
+        });
         messageRepository.deleteById(pending.userMessageId());
     }
 

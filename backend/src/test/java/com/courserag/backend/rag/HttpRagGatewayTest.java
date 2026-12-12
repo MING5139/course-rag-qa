@@ -172,6 +172,51 @@ class HttpRagGatewayTest {
     }
 
     @Test
+    void mapsStoragePathErrorToDedicatedMessage() {
+        handler.set(exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            respond(exchange, 422, "{\"code\":\"STORAGE_PATH_INVALID\","
+                    + "\"message\":\"资料文件路径超出允许范围\"}");
+        });
+
+        assertThatThrownBy(() -> gateway().index(command()))
+                .isInstanceOfSatisfying(RagServiceException.class, exception -> {
+                    assertThat(exception.getSafeMessage()).contains("存储目录");
+                    assertThat(exception.isRetryable()).isFalse();
+                });
+    }
+
+    @Test
+    void doesNotRetryWhenRagServiceMarksTheFailureAsNotRetryable() {
+        AtomicInteger calls = new AtomicInteger();
+        handler.set(exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            calls.incrementAndGet();
+            respond(exchange, 503, "{\"code\":\"EMBEDDING_UPSTREAM_ERROR\",\"retryable\":false,"
+                    + "\"message\":\"Embedding 服务触发限流，请稍后重试\"}");
+        });
+
+        assertThatThrownBy(() -> gateway().index(command()))
+                .isInstanceOfSatisfying(RagServiceException.class, exception ->
+                        assertThat(exception.isRetryable()).isFalse());
+        assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void acceptsRefusalWithoutModelName() {
+        handler.set(exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            respond(exchange, 200, "{\"answer\":\"未在当前课程资料中找到足够依据\",\"refusal\":true,"
+                    + "\"model\":null,\"citations\":[]}");
+        });
+
+        RagQaResult result = gateway().answer(qaCommand());
+
+        assertThat(result.refusal()).isTrue();
+        assertThat(result.model()).isNull();
+    }
+
+    @Test
     void rejectsReadyResultWithoutRealChunksOrVectorDimension() {
         handler.set(exchange -> {
             exchange.getRequestBody().readAllBytes();

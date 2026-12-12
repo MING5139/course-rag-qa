@@ -5,7 +5,6 @@ import com.courserag.backend.common.api.ApiException;
 import com.courserag.backend.common.api.PageResponse;
 import com.courserag.backend.common.security.ResourceAccessService;
 import com.courserag.backend.conversation.Message;
-import com.courserag.backend.conversation.MessageQuestionProjection;
 import com.courserag.backend.conversation.MessageRepository;
 import com.courserag.backend.conversation.MessageRole;
 import com.courserag.backend.user.Role;
@@ -15,9 +14,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Service
 public class FeedbackService {
@@ -73,16 +72,20 @@ public class FeedbackService {
             resourceAccessService.requireManagedCourse(courseId, user);
         }
         if (page < 0 || size < 1 || size > 100) {
-            throw ApiException.badRequest("INVALID_PAGINATION", "分页参数不正确");
+            throw ApiException.badRequest("MALFORMED_REQUEST", "分页参数必须在允许范围内");
         }
         Page<AnswerFeedback> result = feedbackRepository.searchForTeacher(
                 user.id(), courseId, rating, PageRequest.of(page, size));
-        Map<UUID, String> questions = result.getContent().isEmpty()
-                ? Map.of()
-                : messageRepository.findPrecedingUserQuestions(
-                        result.getContent().stream().map(feedback -> feedback.getMessage().getId()).toList())
-                        .stream().collect(Collectors.toMap(
-                                MessageQuestionProjection::getMessageId, MessageQuestionProjection::getQuestion));
+        Map<UUID, String> questions = new HashMap<>();
+        if (!result.getContent().isEmpty()) {
+            messageRepository.findPrecedingUserQuestions(
+                            result.getContent().stream().map(feedback -> feedback.getMessage().getId()).toList())
+                    .forEach(projection -> {
+                        if (projection.getQuestion() != null) {
+                            questions.put(projection.getMessageId(), projection.getQuestion());
+                        }
+                    });
+        }
         return new PageResponse<>(
                 result.getContent().stream()
                         .map(feedback -> FeedbackRecordResponse.from(

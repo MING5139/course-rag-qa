@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -50,6 +51,10 @@ public class RateLimiter {
         pruneExpired(clock.instant());
     }
 
+    int trackedKeyCount() {
+        return windows.size();
+    }
+
     private void check(String scope, String key, int maxRequests, Duration window) {
         if (maxRequests <= 0 || key == null || key.isBlank()) {
             return;
@@ -57,6 +62,7 @@ public class RateLimiter {
         Instant now = clock.instant();
         if (windows.size() >= properties.getMaxTrackedKeys()) {
             pruneExpired(now);
+            evictOldestWhenFull();
         }
         boolean[] allowed = new boolean[1];
         windows.compute(scope + ":" + key, (bucket, existing) -> {
@@ -80,6 +86,20 @@ public class RateLimiter {
 
     private void pruneExpired(Instant now) {
         windows.entrySet().removeIf(entry -> !entry.getValue().expiresAt().isAfter(now));
+    }
+
+    private void evictOldestWhenFull() {
+        if (windows.size() < properties.getMaxTrackedKeys()) {
+            return;
+        }
+        windows.entrySet().stream()
+                .min(Map.Entry.comparingByValue(Comparator.comparing(Window::expiresAt)))
+                .ifPresent(entry -> {
+                    if (windows.remove(entry.getKey(), entry.getValue())) {
+                        log.warn("Rate limit bucket evicted to respect max tracked keys: key={}, maxTrackedKeys={}",
+                                entry.getKey(), properties.getMaxTrackedKeys());
+                    }
+                });
     }
 
     private record Window(Instant expiresAt, int count) {

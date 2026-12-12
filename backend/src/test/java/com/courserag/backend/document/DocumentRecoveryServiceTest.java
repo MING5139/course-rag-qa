@@ -9,6 +9,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Duration;
@@ -20,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -77,8 +79,22 @@ class DocumentRecoveryServiceTest {
     }
 
     @Test
-    void scheduledSweepOnlyConsidersDocumentsOlderThanTheStaleThreshold() {
-        when(documentRepository.findByStatusInAndUpdatedAtBefore(any(), any())).thenReturn(List.of());
+    void rejectedSubmissionDoesNotStopTheRemainingDocuments() {
+        Document first = document(DocumentStatus.PARSING, 1, 2);
+        Document second = document(DocumentStatus.PENDING, 0, 0);
+        when(documentRepository.findByStatusInAndUpdatedAtBefore(any(), any()))
+                .thenReturn(List.of(first, second));
+        when(documentRepository.markPendingForRecovery(any(), any())).thenReturn(1);
+        doThrow(new TaskRejectedException("queue is full"))
+                .when(processingService).processAsync(eq(first.getId()), anyLong());
+
+        recoveryService.recover(Instant.now());
+
+        verify(processingService).processAsync(second.getId(), 1);
+    }
+
+    @Test
+    void scheduledSweepOnlyConsidersDocumentsOlderThanTheStaleThreshold() {        when(documentRepository.findByStatusInAndUpdatedAtBefore(any(), any())).thenReturn(List.of());
 
         recoveryService.recoverStaleDocuments();
 

@@ -82,6 +82,17 @@ class DocumentFileValidatorTest {
                         assertThat(exception.getCode()).isEqualTo("DOCUMENT_CONTENT_INVALID"));
     }
 
+    @Test
+    void rejectsOfficeDocumentThatExpandsBeyondTheUncompressedLimit() throws Exception {
+        properties.setMaxUncompressedBytes(64);
+
+        assertThatThrownBy(() -> validator.validate(file("slides.pptx",
+                        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                        officeZip("ppt/presentation.xml"))))
+                .isInstanceOfSatisfying(ApiException.class, exception ->
+                        assertThat(exception.getCode()).isEqualTo("DOCUMENT_CONTENT_INVALID"));
+    }
+
     private MockMultipartFile file(String name, String mime, byte[] content) {
         return new MockMultipartFile("file", name, mime, content);
     }
@@ -93,7 +104,7 @@ class DocumentFileValidatorTest {
             zip.write("<Types/>".getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
             zip.putNextEntry(new ZipEntry(requiredEntry));
-            zip.write("<document/>".getBytes(StandardCharsets.UTF_8));
+            zip.write("<document/>".repeat(20).getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
         }
         return bytes.toByteArray();

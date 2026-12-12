@@ -90,12 +90,21 @@ public class DocumentFileValidator {
     private void verifyZipEntries(MultipartFile file, String extension) {
         String requiredEntry = extension.equals("docx") ? "word/document.xml" : "ppt/presentation.xml";
         Set<String> entries = new HashSet<>();
+        long uncompressedBytes = 0;
+        byte[] buffer = new byte[8192];
         try (ZipInputStream zip = new ZipInputStream(file.getInputStream())) {
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
                 entries.add(entry.getName());
                 if (entries.size() > 10_000) {
                     throw invalid("Office 文档包含过多内部条目");
+                }
+                int read;
+                while ((read = zip.read(buffer)) > 0) {
+                    uncompressedBytes += read;
+                    if (uncompressedBytes > properties.getMaxUncompressedBytes()) {
+                        throw invalid("Office 文档解压后体积过大");
+                    }
                 }
             }
         } catch (IOException exception) {

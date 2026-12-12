@@ -33,6 +33,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -58,6 +59,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "app.jwt.issuer=course-rag-qa-test",
         "app.jwt.expiration=PT2H"
 })
+@ActiveProfiles("test")
 class FlywayMigrationTest {
 
     private static final DockerPostgreSQL DATABASE = DockerPostgreSQL.start();
@@ -116,7 +118,8 @@ class FlywayMigrationTest {
                 "users", "courses", "documents", "conversations", "messages", "answer_feedback");
         assertThat(flyway.info().applied())
                 .filteredOn(info -> info.getVersion() != null)
-                .hasSize(3);
+                .extracting(info -> info.getVersion().toString())
+                .contains("1", "2", "3");
 
         MigrateResult repeatedMigration = flyway.migrate();
 
@@ -182,6 +185,50 @@ class FlywayMigrationTest {
             assertThat(record.answer()).isEqualTo("进程拥有独立地址空间。[1]");
             assertThat(record.courseName()).isEqualTo(course.getName());
         });
+    }
+
+    @Test
+    void deletingConversationRemovesItsMessagesAndFeedback() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        UserAccount teacher = userRepository.saveAndFlush(new UserAccount(
+                "delete-teacher-" + suffix, "删除测试教师", "$2a$12$test-only-hash", Role.TEACHER));
+        UserAccount student = userRepository.saveAndFlush(new UserAccount(
+                "delete-student-" + suffix, "删除测试学生", "$2a$12$test-only-hash", Role.STUDENT));
+        Course course = courseRepository.saveAndFlush(new Course(teacher, "删除课程-" + suffix, ""));
+        Conversation conversation = conversationRepository.saveAndFlush(
+                new Conversation(student, course, "新会话"));
+        messageRepository.saveAndFlush(Message.user(conversation, 1, "问题"));
+        Message answer = messageRepository.saveAndFlush(
+                Message.assistant(conversation, 2, "回答 [1]", List.of(), "glm-test", false));
+        feedbackRepository.saveAndFlush(AnswerFeedback.create(answer, student, FeedbackRating.UP, null, null));
+
+        conversationRepository.delete(conversation);
+        conversationRepository.flush();
+
+        assertThat(messageRepository.findByConversationIdOrderBySequenceNoAsc(conversation.getId())).isEmpty();
+        assertThat(feedbackRepository.findByMessageConversationId(conversation.getId())).isEmpty();
+    }
+
+    @Test
+    void deletingCourseRemovesItsConversations() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        UserAccount teacher = userRepository.saveAndFlush(new UserAccount(
+                "cascade-teacher-" + suffix, "级联测试教师", "$2a$12$test-only-hash", Role.TEACHER));
+        UserAccount student = userRepository.saveAndFlush(new UserAccount(
+                "cascade-student-" + suffix, "级联测试学生", "$2a$12$test-only-hash", Role.STUDENT));
+        Course course = courseRepository.saveAndFlush(new Course(teacher, "级联课程-" + suffix, ""));
+        Conversation first = conversationRepository.saveAndFlush(new Conversation(student, course, "会话一"));
+        Conversation second = conversationRepository.saveAndFlush(new Conversation(student, course, "会话二"));
+        messageRepository.saveAndFlush(Message.user(first, 1, "问题"));
+        messageRepository.saveAndFlush(Message.user(second, 1, "问题"));
+
+        assertThat(conversationRepository.deleteByCourseId(course.getId())).isEqualTo(2);
+        courseRepository.delete(course);
+        courseRepository.flush();
+
+        assertThat(conversationRepository.findById(first.getId())).isEmpty();
+        assertThat(conversationRepository.findById(second.getId())).isEmpty();
+        assertThat(messageRepository.findByConversationIdOrderBySequenceNoAsc(first.getId())).isEmpty();
     }
 
     @Test

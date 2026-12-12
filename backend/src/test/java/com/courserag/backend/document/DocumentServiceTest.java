@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -23,6 +24,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -92,6 +95,46 @@ class DocumentServiceTest {
                 });
         verify(documentStorage).delete(stored.storagePath());
         verify(documentRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void fullProcessingQueueKeepsTheSavedDocumentAndReportsServiceUnavailable() {
+        UUID courseId = course.getId();
+        MockMultipartFile file = new MockMultipartFile("file", "chapter.pdf", "application/pdf", "%PDF".getBytes());
+        when(resourceAccessService.requireManagedCourse(courseId, principal)).thenReturn(course);
+        when(documentRepository.countByCourseId(courseId)).thenReturn(0L);
+        when(fileValidator.validate(file)).thenReturn(new ValidatedDocumentFile("chapter.pdf", "pdf", "application/pdf"));
+        when(documentStorage.store(any(), any(), any(), any()))
+                .thenReturn(new StoredDocument(courseId + "/generated.pdf", 4, "a".repeat(64)));
+        when(documentRepository.existsByCourseIdAndContentHash(any(), any())).thenReturn(false);
+        when(documentRepository.saveAndFlush(any(Document.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        doThrow(new TaskRejectedException("queue full")).when(processingService).processAsync(any(), anyLong());
+
+        assertThatThrownBy(() -> documentService.upload(courseId, file, principal))
+                .isInstanceOfSatisfying(ApiException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+                    assertThat(exception.getCode()).isEqualTo("PROCESSING_QUEUE_FULL");
+                });
+        verify(documentRepository).markStuckFailed(any(), any(), any());
+        verify(documentStorage, never()).delete(any());
+    }
+
+    @Test
+    void storedFileIsRemovedWhenTheBusinessRecordCannotBeSaved() {
+        UUID courseId = course.getId();
+        MockMultipartFile file = new MockMultipartFile("file", "chapter.pdf", "application/pdf", "%PDF".getBytes());
+        StoredDocument stored = new StoredDocument(courseId + "/generated.pdf", 4, "a".repeat(64));
+        when(resourceAccessService.requireManagedCourse(courseId, principal)).thenReturn(course);
+        when(documentRepository.countByCourseId(courseId)).thenReturn(0L);
+        when(fileValidator.validate(file)).thenReturn(new ValidatedDocumentFile("chapter.pdf", "pdf", "application/pdf"));
+        when(documentStorage.store(any(), any(), any(), any())).thenReturn(stored);
+        when(documentRepository.existsByCourseIdAndContentHash(any(), any())).thenReturn(false);
+        when(documentRepository.saveAndFlush(any(Document.class))).thenThrow(new IllegalStateException("写入失败"));
+
+        assertThatThrownBy(() -> documentService.upload(courseId, file, principal))
+                .isInstanceOf(IllegalStateException.class);
+        verify(documentStorage).delete(stored.storagePath());
+        verify(processingService, never()).processAsync(any(), anyLong());
     }
 
     @Test

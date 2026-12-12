@@ -42,28 +42,35 @@ public class DocumentIndexConsistencyService {
             log.warn("Index consistency check skipped: reason={}", exception.getSafeMessage());
             return;
         }
+        if (indexStates.truncated()) {
+            log.warn("Index state list was truncated, consistency check skipped to avoid acting on incomplete "
+                    + "data; raise INDEX_STATE_MAX_DOCUMENTS on the RAG service");
+            return;
+        }
         Map<UUID, Document> documents = documentRepository.findAll().stream()
                 .collect(Collectors.toMap(Document::getId, Function.identity()));
         Set<UUID> indexed = new HashSet<>();
         int residualCleaned = 0;
         int residualFailed = 0;
+        int residualSkipped = 0;
         int drifted = 0;
         for (RagIndexState state : indexStates.states()) {
             indexed.add(state.documentId());
             Document document = documents.get(state.documentId());
-            if (document == null || document.getStatus() == DocumentStatus.FAILED) {
-                if (deleteResidualIndex(state.documentId())) {
-                    residualCleaned++;
-                } else {
-                    residualFailed++;
+            if (document != null && document.getStatus() != DocumentStatus.FAILED) {
+                if (document.getStatus() == DocumentStatus.READY && isDrifted(document, state)) {
+                    drifted++;
+                    log.warn("Document index drift detected: documentId={}, businessChunkCount={}, "
+                                    + "indexChunkCount={}, storedChunkCount={}",
+                            state.documentId(), document.getChunkCount(), state.chunkCount(),
+                            state.storedChunkCount());
                 }
                 continue;
             }
-            if (document.getStatus() == DocumentStatus.READY && isDrifted(document, state)) {
-                drifted++;
-                log.warn("Document index drift detected: documentId={}, businessChunkCount={}, "
-                                + "indexChunkCount={}, storedChunkCount={}",
-                        state.documentId(), document.getChunkCount(), state.chunkCount(), state.storedChunkCount());
+            switch (removeResidualIndex(state.documentId())) {
+                case REMOVED -> residualCleaned++;
+                case SKIPPED -> residualSkipped++;
+                case FAILED -> residualFailed++;
             }
         }
         List<UUID> missing = documents.values().stream()
@@ -72,13 +79,9 @@ public class DocumentIndexConsistencyService {
                 .filter(id -> !indexed.contains(id))
                 .toList();
         missing.forEach(id -> log.warn("Ready document has no RAG index, reparse to rebuild: documentId={}", id));
-        if (indexStates.truncated()) {
-            log.warn("Index state list was truncated, consistency result is incomplete");
-        }
-        log.info("Index consistency check completed: indexedStates={}, residualCleaned={}, residualFailed={}, "
-                        + "drifted={}, missing={}, truncated={}",
-                indexStates.states().size(), residualCleaned, residualFailed, drifted, missing.size(),
-                indexStates.truncated());
+        log.info("Index consistency check completed: indexedStates={}, residualCleaned={}, residualSkipped={}, "
+                        + "residualFailed={}, drifted={}, missing={}",
+                indexStates.states().size(), residualCleaned, residualSkipped, residualFailed, drifted, missing.size());
     }
 
     private boolean isDrifted(Document document, RagIndexState state) {
@@ -88,15 +91,25 @@ public class DocumentIndexConsistencyService {
                 || state.chunkCount() != state.storedChunkCount();
     }
 
-    private boolean deleteResidualIndex(UUID documentId) {
+    private ResidualOutcome removeResidualIndex(UUID documentId) {
+        Document current = documentRepository.findById(documentId).orElse(null);
+        if (current != null && current.getStatus() != DocumentStatus.FAILED) {
+            log.info("Residual index removal skipped because the document was reprocessed: documentId={}, status={}",
+                    documentId, current.getStatus());
+            return ResidualOutcome.SKIPPED;
+        }
         try {
             ragGateway.deleteIndex(documentId);
             log.info("Residual index removed: documentId={}", documentId);
-            return true;
+            return ResidualOutcome.REMOVED;
         } catch (RagServiceException exception) {
             log.warn("Residual index removal failed and will be retried on the next check: documentId={}, reason={}",
                     documentId, exception.getSafeMessage());
-            return false;
+            return ResidualOutcome.FAILED;
         }
+    }
+
+    private enum ResidualOutcome {
+        REMOVED, SKIPPED, FAILED
     }
 }

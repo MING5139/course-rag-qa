@@ -159,6 +159,45 @@ class FeedbackServiceTest {
         });
     }
 
+    @Test
+    void teacherFeedbackPageKeepsNullQuestionWhenNoPrecedingQuestionExists() {
+        Fixture fixture = fixture(MessageRole.ASSISTANT);
+        AnswerFeedback feedback = AnswerFeedback.create(
+                fixture.message, fixture.student, FeedbackRating.DOWN, FeedbackReason.INACCURATE, null);
+        ReflectionTestUtils.setField(feedback, "id", UUID.randomUUID());
+        ReflectionTestUtils.setField(feedback, "createdAt", Instant.now());
+        ReflectionTestUtils.setField(feedback, "updatedAt", Instant.now());
+        when(feedbackRepository.searchForTeacher(any(), any(), any(), any()))
+                .thenReturn(new PageImpl<>(List.of(feedback), PageRequest.of(0, 20), 1));
+        MessageQuestionProjection question = mock(MessageQuestionProjection.class);
+        when(question.getQuestion()).thenReturn(null);
+        when(messageRepository.findPrecedingUserQuestions(List.of(fixture.message.getId())))
+                .thenReturn(List.of(question));
+
+        PageResponse<FeedbackRecordResponse> response = feedbackService.listForTeacher(
+                null, null, 0, 20, AuthenticatedUser.from(fixture.teacher));
+
+        assertThat(response.items()).singleElement().satisfies(item -> {
+            assertThat(item.question()).isNull();
+            assertThat(item.conversationTitle()).isEqualTo("新会话");
+        });
+    }
+
+    @Test
+    void rejectsPaginationOutsideTheAllowedRangeWithMalformedRequest() {
+        UserAccount teacher = user(Role.TEACHER);
+
+        assertThatThrownBy(() -> feedbackService.listForTeacher(
+                null, null, -1, 20, AuthenticatedUser.from(teacher)))
+                .isInstanceOfSatisfying(ApiException.class, exception ->
+                        assertThat(exception.getCode()).isEqualTo("MALFORMED_REQUEST"));
+        assertThatThrownBy(() -> feedbackService.listForTeacher(
+                null, null, 0, 101, AuthenticatedUser.from(teacher)))
+                .isInstanceOfSatisfying(ApiException.class, exception ->
+                        assertThat(exception.getCode()).isEqualTo("MALFORMED_REQUEST"));
+        verify(feedbackRepository, never()).searchForTeacher(any(), any(), any(), any());
+    }
+
     private Fixture fixture(MessageRole role) {
         UserAccount teacher = user(Role.TEACHER);
         UserAccount student = user(Role.STUDENT);

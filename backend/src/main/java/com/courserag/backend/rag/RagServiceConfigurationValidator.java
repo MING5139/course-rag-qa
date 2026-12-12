@@ -19,8 +19,7 @@ public class RagServiceConfigurationValidator {
 
     @PostConstruct
     void validate() {
-        boolean localProfile = environment.getActiveProfiles().length == 0
-                || environment.acceptsProfiles(Profiles.of("local", "test"));
+        boolean localProfile = environment.acceptsProfiles(Profiles.of("local", "test"));
         String token = properties.getInternalServiceToken();
         if (!localProfile && (token == null || token.isBlank() || DEFAULT_TOKEN.equals(token))) {
             throw new IllegalStateException("非 local/test 环境必须设置独立且非默认的 RAG_INTERNAL_SERVICE_TOKEN");

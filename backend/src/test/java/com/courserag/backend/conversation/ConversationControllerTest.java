@@ -1,5 +1,6 @@
 package com.courserag.backend.conversation;
 
+import com.courserag.backend.auth.AuthenticatedUser;
 import com.courserag.backend.auth.JwtAuthenticationFilter;
 import com.courserag.backend.auth.JwtProperties;
 import com.courserag.backend.auth.JwtService;
@@ -31,6 +32,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -98,6 +100,20 @@ class ConversationControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"   \"}"))
                 .andExpect(status().isUnprocessableEntity());
         verify(conversationService, never()).ask(any(), any(), any());
+    }
+
+    @Test
+    void studentCanDeleteConversationAndAnonymousCannot() throws Exception {
+        UserAccount student = user(Role.STUDENT);
+        UUID conversationId = UUID.randomUUID();
+
+        mockMvc.perform(delete("/api/conversations/{id}", conversationId))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(delete("/api/conversations/{id}", conversationId)
+                        .header("Authorization", token(student)))
+                .andExpect(status().isNoContent());
+        verify(conversationService).delete(conversationId, AuthenticatedUser.from(student));
     }
 
     private MessageResponse message(UUID conversationId, MessageRole role, String content, boolean refusal) {

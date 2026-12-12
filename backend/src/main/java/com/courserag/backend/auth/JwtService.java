@@ -46,7 +46,6 @@ public class JwtService {
                 .issuer(properties.issuer())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiresAt))
-                .claim("role", user.getRole().name())
                 .signWith(secretKey)
                 .compact();
         return new JwtToken(token, expiration.toSeconds());

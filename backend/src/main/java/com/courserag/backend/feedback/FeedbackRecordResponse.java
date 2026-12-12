@@ -25,7 +25,7 @@ public record FeedbackRecordResponse(
         var course = conversation.getCourse();
         return new FeedbackRecordResponse(
                 feedback.getId(), message.getId(), conversation.getId(), conversation.getTitle(),
-                question != null ? question : conversation.getTitle(),
+                question,
                 message.getContent(), course.getId(), course.getName(), feedback.getStudent().getDisplayName(),
                 feedback.getRating(), feedback.getReason(), feedback.getComment(),
                 feedback.getCreatedAt(), feedback.getUpdatedAt());

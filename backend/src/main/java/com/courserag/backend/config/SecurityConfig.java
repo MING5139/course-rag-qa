@@ -1,16 +1,13 @@
 package com.courserag.backend.config;
 
-import com.courserag.backend.auth.AuthenticatedUser;
 import com.courserag.backend.auth.JwtAuthenticationFilter;
 import com.courserag.backend.auth.SecurityErrorHandler;
-import com.courserag.backend.user.UserAccountRepository;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -48,9 +45,9 @@ public class SecurityConfig {
     }
 
     @Bean
-    UserDetailsService userDetailsService(UserAccountRepository userRepository) {
-        return username -> userRepository.findByUsername(username)
-                .map(AuthenticatedUser::from)
-                .orElseThrow(() -> new UsernameNotFoundException("用户名或密码错误"));
+    FilterRegistrationBean<JwtAuthenticationFilter> jwtAuthenticationFilterRegistration(JwtAuthenticationFilter filter) {
+        FilterRegistrationBean<JwtAuthenticationFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
     }
 }

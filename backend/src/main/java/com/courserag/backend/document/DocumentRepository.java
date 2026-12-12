@@ -26,6 +26,12 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
 
     long countByCourseIdAndStatus(UUID courseId, DocumentStatus status);
 
+    @Query("select new com.courserag.backend.document.DocumentCountProjection(" +
+            "d.course.id, count(d), sum(case when d.status = :ready then 1 else 0 end)) " +
+            "from Document d where d.course.id in :courseIds group by d.course.id")
+    List<DocumentCountProjection> countDocumentsByCourseIds(@Param("courseIds") Collection<UUID> courseIds,
+                                                            @Param("ready") DocumentStatus ready);
+
     boolean existsByCourseId(UUID courseId);
 
     boolean existsByCourseIdAndContentHash(UUID courseId, String contentHash);

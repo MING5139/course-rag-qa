@@ -17,6 +17,15 @@ class RagServiceConfigurationValidatorTest {
     }
 
     @Test
+    void missingProfileIsNotTreatedAsLocal() {
+        MockEnvironment environment = new MockEnvironment();
+
+        assertThatThrownBy(() -> validator(new RagServiceProperties(), environment).validate())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("RAG_INTERNAL_SERVICE_TOKEN");
+    }
+
+    @Test
     void nonLocalProfileRejectsDefaultToken() {
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("production");

@@ -17,6 +17,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -36,6 +37,7 @@ public class ConversationService {
     private final RagGateway ragGateway;
     private final AnswerFeedbackRepository feedbackRepository;
     private final ConversationQuestionTransactions questionTransactions;
+    private final ConversationProperties properties;
 
     public ConversationService(
             ConversationRepository conversationRepository,
@@ -45,7 +47,8 @@ public class ConversationService {
             ResourceAccessService resourceAccessService,
             RagGateway ragGateway,
             AnswerFeedbackRepository feedbackRepository,
-            ConversationQuestionTransactions questionTransactions
+            ConversationQuestionTransactions questionTransactions,
+            ConversationProperties properties
     ) {
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
@@ -55,6 +58,7 @@ public class ConversationService {
         this.ragGateway = ragGateway;
         this.feedbackRepository = feedbackRepository;
         this.questionTransactions = questionTransactions;
+        this.properties = properties;
     }
 
     @Transactional(readOnly = true)
@@ -95,6 +99,19 @@ public class ConversationService {
                 .toList();
     }
 
+    @Transactional
+    public void delete(UUID conversationId, AuthenticatedUser user) {
+        Conversation conversation = resourceAccessService.requireConversationAccess(conversationId, user);
+        Instant startedAt = conversation.getQuestionStartedAt();
+        if (startedAt != null && startedAt.isAfter(Instant.now().minus(properties.getQuestionTimeout()))) {
+            throw ApiException.conflict("CONVERSATION_BUSY", "会话正在回答中，请稍后再试");
+        }
+        conversationRepository.delete(conversation);
+        conversationRepository.flush();
+        log.info("Conversation deleted: conversationId={}, courseId={}, userId={}",
+                conversationId, conversation.getCourse().getId(), user.id());
+    }
+
     public QuestionResponse ask(UUID conversationId, QuestionRequest request, AuthenticatedUser user) {
         requireStudent(user);
         String question = request.normalizedContent();
@@ -105,7 +122,7 @@ public class ConversationService {
             result = ragGateway.answer(new RagQaCommand(
                     pending.courseId(), question, pending.history(), pending.readyDocumentIds()));
         } catch (RuntimeException exception) {
-            questionTransactions.abandon(pending);
+            abandonQuietly(pending, exception);
             log.warn("Question failed before answering: conversationId={}, courseId={}, studentId={}, durationMs={}",
                     conversationId, pending.courseId(), user.id(), elapsedMillis(startedAt));
             throw exception;
@@ -114,7 +131,7 @@ public class ConversationService {
         try {
             response = questionTransactions.complete(pending, result);
         } catch (RuntimeException exception) {
-            questionTransactions.abandon(pending);
+            abandonQuietly(pending, exception);
             log.error("Question answer could not be persisted: conversationId={}, courseId={}, studentId={}",
                     conversationId, pending.courseId(), user.id(), exception);
             throw exception;
@@ -128,6 +145,16 @@ public class ConversationService {
 
     private long elapsedMillis(long startedAt) {
         return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
+    }
+
+    private void abandonQuietly(PendingQuestion pending, RuntimeException original) {
+        try {
+            questionTransactions.abandon(pending);
+        } catch (RuntimeException cleanupFailure) {
+            original.addSuppressed(cleanupFailure);
+            log.warn("Question cleanup failed: conversationId={}, courseId={}",
+                    pending.conversationId(), pending.courseId(), cleanupFailure);
+        }
     }
 
     private Course requireCourse(UUID courseId) {

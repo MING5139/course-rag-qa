@@ -4,8 +4,11 @@ import com.courserag.backend.auth.AuthenticatedUser;
 import com.courserag.backend.common.api.ApiException;
 import com.courserag.backend.common.api.PageResponse;
 import com.courserag.backend.common.security.ResourceAccessService;
+import com.courserag.backend.conversation.ConversationProperties;
 import com.courserag.backend.conversation.ConversationRepository;
+import com.courserag.backend.document.DocumentCountProjection;
 import com.courserag.backend.document.DocumentRepository;
+import com.courserag.backend.document.DocumentStatus;
 import com.courserag.backend.user.Role;
 import com.courserag.backend.user.UserAccount;
 import com.courserag.backend.user.UserAccountRepository;
@@ -19,6 +22,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -26,6 +30,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -37,17 +42,18 @@ class CourseServiceTest {
     @Mock DocumentRepository documentRepository;
     @Mock ConversationRepository conversationRepository;
     @Mock ResourceAccessService resourceAccessService;
+    @Mock ConversationProperties conversationProperties;
     @InjectMocks CourseService courseService;
 
     @Test
-    void teacherListsOnlyOwnCoursesWithDocumentCounts() {
+    void teacherListsOnlyOwnCoursesWithAggregatedDocumentCounts() {
         UserAccount teacher = user(Role.TEACHER);
         Course course = course(teacher, "操作系统");
         PageRequest pageable = PageRequest.of(0, 20);
         when(courseRepository.findByTeacherIdOrderByUpdatedAtDesc(teacher.getId(), pageable))
                 .thenReturn(new PageImpl<>(List.of(course), pageable, 1));
-        when(documentRepository.countByCourseId(course.getId())).thenReturn(3L);
-        when(documentRepository.countByCourseIdAndStatus(any(), any())).thenReturn(2L);
+        when(documentRepository.countDocumentsByCourseIds(List.of(course.getId()), DocumentStatus.READY))
+                .thenReturn(List.of(new DocumentCountProjection(course.getId(), 3, 2)));
 
         PageResponse<CourseResponse> response = courseService.list(AuthenticatedUser.from(teacher), 0, 20);
 
@@ -56,6 +62,7 @@ class CourseServiceTest {
             assertThat(item.documentCount()).isEqualTo(3);
             assertThat(item.readyDocumentCount()).isEqualTo(2);
         });
+        verify(documentRepository).countDocumentsByCourseIds(List.of(course.getId()), DocumentStatus.READY);
         verify(courseRepository, never()).findAllByOrderByUpdatedAtDesc(any());
     }
 
@@ -74,7 +81,7 @@ class CourseServiceTest {
     }
 
     @Test
-    void refusesToDeleteCourseWithDocumentsOrConversations() {
+    void refusesToDeleteCourseWithDocuments() {
         UserAccount teacher = user(Role.TEACHER);
         Course course = course(teacher, "数据结构");
         when(resourceAccessService.requireManagedCourse(course.getId(), AuthenticatedUser.from(teacher))).thenReturn(course);
@@ -83,6 +90,38 @@ class CourseServiceTest {
         assertThatThrownBy(() -> courseService.delete(course.getId(), AuthenticatedUser.from(teacher)))
                 .isInstanceOfSatisfying(ApiException.class, exception ->
                         assertThat(exception.getCode()).isEqualTo("COURSE_NOT_EMPTY"));
+        verify(courseRepository, never()).delete(any());
+        verify(conversationRepository, never()).deleteByCourseId(any());
+    }
+
+    @Test
+    void deletingCourseRemovesItsConversations() {
+        UserAccount teacher = user(Role.TEACHER);
+        Course course = course(teacher, "数据结构");
+        when(resourceAccessService.requireManagedCourse(course.getId(), AuthenticatedUser.from(teacher))).thenReturn(course);
+        when(documentRepository.existsByCourseId(course.getId())).thenReturn(false);
+        when(conversationProperties.getQuestionTimeout()).thenReturn(Duration.ofMinutes(5));
+        when(conversationRepository.countActiveQuestions(eq(course.getId()), any())).thenReturn(0L);
+
+        courseService.delete(course.getId(), AuthenticatedUser.from(teacher));
+
+        verify(conversationRepository).deleteByCourseId(course.getId());
+        verify(courseRepository).delete(course);
+    }
+
+    @Test
+    void refusesToDeleteCourseWhileAQuestionIsBeingAnswered() {
+        UserAccount teacher = user(Role.TEACHER);
+        Course course = course(teacher, "数据结构");
+        when(resourceAccessService.requireManagedCourse(course.getId(), AuthenticatedUser.from(teacher))).thenReturn(course);
+        when(documentRepository.existsByCourseId(course.getId())).thenReturn(false);
+        when(conversationProperties.getQuestionTimeout()).thenReturn(Duration.ofMinutes(5));
+        when(conversationRepository.countActiveQuestions(eq(course.getId()), any())).thenReturn(1L);
+
+        assertThatThrownBy(() -> courseService.delete(course.getId(), AuthenticatedUser.from(teacher)))
+                .isInstanceOfSatisfying(ApiException.class, exception ->
+                        assertThat(exception.getCode()).isEqualTo("COURSE_BUSY"));
+        verify(conversationRepository, never()).deleteByCourseId(any());
         verify(courseRepository, never()).delete(any());
     }
 

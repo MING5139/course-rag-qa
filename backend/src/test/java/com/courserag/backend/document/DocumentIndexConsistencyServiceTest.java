@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -53,11 +54,36 @@ class DocumentIndexConsistencyServiceTest {
         when(ragGateway.indexStates()).thenReturn(states(
                 state(failed.getId(), 2, 2), state(parsing.getId(), 2, 2)));
         when(documentRepository.findAll()).thenReturn(List.of(failed, parsing));
+        when(documentRepository.findById(failed.getId())).thenReturn(Optional.of(failed));
 
         service.checkIndexConsistency();
 
         verify(ragGateway).deleteIndex(failed.getId());
         verify(ragGateway, never()).deleteIndex(parsing.getId());
+    }
+
+    @Test
+    void keepsIndexWhenTheDocumentWasReprocessedAfterTheSnapshot() {
+        Document failed = document(DocumentStatus.FAILED, null);
+        Document ready = document(DocumentStatus.READY, 2);
+        when(ragGateway.indexStates()).thenReturn(states(state(failed.getId(), 2, 2)));
+        when(documentRepository.findAll()).thenReturn(List.of(failed));
+        when(documentRepository.findById(failed.getId())).thenReturn(Optional.of(ready));
+
+        service.checkIndexConsistency();
+
+        verify(ragGateway, never()).deleteIndex(any());
+    }
+
+    @Test
+    void skipsTheWholeCheckWhenTheIndexStateListIsTruncated() {
+        when(ragGateway.indexStates()).thenReturn(new RagIndexStates(
+                List.of(state(UUID.randomUUID(), 2, 2)), true));
+
+        service.checkIndexConsistency();
+
+        verify(documentRepository, never()).findAll();
+        verify(ragGateway, never()).deleteIndex(any());
     }
 
     @Test

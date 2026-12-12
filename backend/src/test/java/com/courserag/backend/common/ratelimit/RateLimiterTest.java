@@ -86,6 +86,36 @@ class RateLimiterTest {
         }
     }
 
+    @Test
+    void evictsTheOldestBucketInsteadOfGrowingBeyondMaxTrackedKeys() {
+        properties.setLoginMaxRequests(1);
+        properties.setLoginWindow(Duration.ofMinutes(10));
+        properties.setMaxTrackedKeys(2);
+        RateLimiter limiter = new RateLimiter(properties, clock);
+
+        limiter.checkLogin("10.0.0.1");
+        clock.advance(Duration.ofMinutes(1));
+        limiter.checkLogin("10.0.0.2");
+        clock.advance(Duration.ofMinutes(1));
+        limiter.checkLogin("10.0.0.3");
+
+        assertThat(limiter.trackedKeyCount()).isEqualTo(2);
+        assertThatCode(() -> limiter.checkLogin("10.0.0.1")).doesNotThrowAnyException();
+        assertThat(limiter.trackedKeyCount()).isEqualTo(2);
+    }
+
+    @Test
+    void trackedKeysStayBoundedWhenManyDistinctKeysArrive() {
+        properties.setLoginWindow(Duration.ofMinutes(10));
+        properties.setMaxTrackedKeys(3);
+        RateLimiter limiter = new RateLimiter(properties, clock);
+
+        for (int index = 0; index < 25; index++) {
+            limiter.checkLogin("10.0.0." + index);
+            assertThat(limiter.trackedKeyCount()).isLessThanOrEqualTo(3);
+        }
+    }
+
     private static final class MutableClock extends Clock {
         private Instant instant;
 

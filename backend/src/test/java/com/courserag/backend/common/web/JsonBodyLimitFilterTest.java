@@ -93,6 +93,35 @@ class JsonBodyLimitFilterTest {
         assertThat(body.get()).hasSize(16);
     }
 
+    @Test
+    void rejectsChunkedJsonBodyReadThroughTheReader() {
+        properties.setMaxJsonBodyBytes(32);
+        MockHttpServletRequest request = chunkedJsonRequest(64);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicReference<String> body = new AtomicReference<>();
+
+        assertThatThrownBy(() -> filter.doFilter(request, response, readerChain(body)))
+                .isInstanceOf(ApiException.class)
+                .satisfies(error -> {
+                    ApiException apiException = (ApiException) error;
+                    assertThat(apiException.getStatus()).isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE);
+                    assertThat(apiException.getCode()).isEqualTo("PAYLOAD_TOO_LARGE");
+                });
+        assertThat(body.get()).isNull();
+    }
+
+    @Test
+    void allowsChunkedJsonBodyReadThroughTheReader() throws Exception {
+        properties.setMaxJsonBodyBytes(64);
+        MockHttpServletRequest request = chunkedJsonRequest(16);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicReference<String> body = new AtomicReference<>();
+
+        filter.doFilter(request, response, readerChain(body));
+
+        assertThat(body.get()).hasSize(16);
+    }
+
     private MockHttpServletRequest jsonRequest(int bodySize) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/auth/login");
         request.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -123,5 +152,9 @@ class JsonBodyLimitFilterTest {
 
     private FilterChain readingChain(AtomicReference<byte[]> body) {
         return (request, response) -> body.set(request.getInputStream().readAllBytes());
+    }
+
+    private FilterChain readerChain(AtomicReference<String> body) {
+        return (request, response) -> body.set(request.getReader().lines().reduce("", (left, right) -> left + right));
     }
 }

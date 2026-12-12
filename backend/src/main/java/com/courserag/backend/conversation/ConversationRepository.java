@@ -10,17 +10,24 @@ import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface ConversationRepository extends JpaRepository<Conversation, UUID> {
-    boolean existsByCourseId(UUID courseId);
-
     List<Conversation> findByStudentIdAndCourseIdOrderByLastQuestionAtDescCreatedAtDesc(UUID studentId, UUID courseId);
 
     List<Conversation> findByCourseTeacherIdAndCourseIdOrderByLastQuestionAtDescCreatedAtDesc(
             UUID teacherId, UUID courseId);
+
+    @Query("select count(c) from Conversation c where c.course.id = :courseId and c.questionStartedAt > :threshold")
+    long countActiveQuestions(@Param("courseId") UUID courseId, @Param("threshold") Instant threshold);
+
+    @Modifying
+    @Transactional
+    @Query("delete from Conversation c where c.course.id = :courseId")
+    int deleteByCourseId(@Param("courseId") UUID courseId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "0"))

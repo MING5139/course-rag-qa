@@ -12,6 +12,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+
 @Component
 @Profile("local")
 public class LocalAccountInitializer implements ApplicationRunner {
@@ -45,8 +47,8 @@ public class LocalAccountInitializer implements ApplicationRunner {
         if (password == null || password.isBlank()) {
             throw new IllegalStateException("本地 profile 启动前必须设置环境变量 " + variableName);
         }
-        if (password.length() > 72) {
-            throw new IllegalStateException(variableName + " 不能超过 72 个字符");
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalStateException(variableName + " 不能超过 72 字节");
         }
     }
 

@@ -17,7 +17,10 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
@@ -67,6 +70,7 @@ public class JsonBodyLimitFilter extends OncePerRequestFilter {
     private static final class BoundedBodyRequest extends HttpServletRequestWrapper {
 
         private final long maxBytes;
+        private BufferedReader reader;
 
         private BoundedBodyRequest(HttpServletRequest request, long maxBytes) {
             super(request);
@@ -76,6 +80,17 @@ public class JsonBodyLimitFilter extends OncePerRequestFilter {
         @Override
         public ServletInputStream getInputStream() throws IOException {
             return new BoundedServletInputStream(super.getInputStream(), maxBytes);
+        }
+
+        @Override
+        public BufferedReader getReader() throws IOException {
+            if (reader == null) {
+                String encoding = getCharacterEncoding();
+                reader = new BufferedReader(new InputStreamReader(
+                        getInputStream(),
+                        encoding == null ? StandardCharsets.UTF_8 : Charset.forName(encoding)));
+            }
+            return reader;
         }
     }
 

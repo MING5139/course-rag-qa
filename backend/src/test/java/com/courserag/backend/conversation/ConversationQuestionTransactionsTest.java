@@ -85,6 +85,9 @@ class ConversationQuestionTransactionsTest {
                 .containsExactly("USER:之前的问题", "ASSISTANT:之前的回答");
         assertThat(conversation.getQuestionStartedAt()).isNotNull();
         assertThat(conversation.getTitle()).isEqualTo("什么是进程？");
+        assertThat(pending.questionStartedAt()).isEqualTo(conversation.getQuestionStartedAt());
+        assertThat(pending.previousTitle()).isEqualTo("新会话");
+        assertThat(pending.previousLastQuestionAt()).isNull();
     }
 
     @Test
@@ -186,10 +189,12 @@ class ConversationQuestionTransactionsTest {
     void completeStoresAssistantMessageAfterTheQuestionAndClearsTheMarker() {
         UserAccount student = user(Role.STUDENT);
         Conversation conversation = conversation(student, course(user(Role.TEACHER)));
-        conversation.beginQuestion(Instant.now());
+        Instant startedAt = Instant.now();
+        conversation.beginQuestion(startedAt);
         Message userMessage = message(conversation, MessageRole.USER, 5, "什么是进程？");
         PendingQuestion pending = new PendingQuestion(conversation.getId(),
-                conversation.getCourse().getId(), userMessage.getId(), 5, List.of(), List.of());
+                conversation.getCourse().getId(), userMessage.getId(), 5, List.of(), List.of(),
+                startedAt, "新会话", null);
         when(conversationRepository.findById(conversation.getId())).thenReturn(Optional.of(conversation));
         when(messageRepository.findById(userMessage.getId())).thenReturn(Optional.of(userMessage));
         when(messageRepository.saveAndFlush(any())).thenAnswer(invocation -> {
@@ -218,16 +223,81 @@ class ConversationQuestionTransactionsTest {
     void abandonRemovesThePreparedQuestionAndClearsTheMarker() {
         UserAccount student = user(Role.STUDENT);
         Conversation conversation = conversation(student, course(user(Role.TEACHER)));
-        conversation.beginQuestion(Instant.now());
+        Instant startedAt = Instant.now();
+        conversation.beginQuestion(startedAt);
         UUID userMessageId = UUID.randomUUID();
         PendingQuestion pending = new PendingQuestion(conversation.getId(),
-                conversation.getCourse().getId(), userMessageId, 1, List.of(), List.of());
+                conversation.getCourse().getId(), userMessageId, 1, List.of(), List.of(),
+                startedAt, "新会话", null);
         when(conversationRepository.findById(conversation.getId())).thenReturn(Optional.of(conversation));
 
         transactions.abandon(pending);
 
         verify(messageRepository).deleteById(userMessageId);
         assertThat(conversation.getQuestionStartedAt()).isNull();
+    }
+
+    @Test
+    void abandonRestoresTheTitleAndLastQuestionTimeRecordedDuringPrepare() {
+        UserAccount student = user(Role.STUDENT);
+        Conversation conversation = conversation(student, course(user(Role.TEACHER)));
+        Instant previousLastQuestionAt = Instant.now().minusSeconds(600);
+        conversation.restoreQuestionRecord("之前的问题", previousLastQuestionAt);
+        Instant startedAt = Instant.now();
+        conversation.recordQuestion("失败的问题");
+        conversation.beginQuestion(startedAt);
+        PendingQuestion pending = new PendingQuestion(conversation.getId(),
+                conversation.getCourse().getId(), UUID.randomUUID(), 1, List.of(), List.of(),
+                startedAt, "之前的问题", previousLastQuestionAt);
+        when(conversationRepository.findById(conversation.getId())).thenReturn(Optional.of(conversation));
+
+        transactions.abandon(pending);
+
+        assertThat(conversation.getTitle()).isEqualTo("之前的问题");
+        assertThat(conversation.getLastQuestionAt()).isEqualTo(previousLastQuestionAt);
+        assertThat(conversation.getQuestionStartedAt()).isNull();
+    }
+
+    @Test
+    void abandonKeepsAMarkerThatANewerQuestionTookOver() {
+        UserAccount student = user(Role.STUDENT);
+        Conversation conversation = conversation(student, course(user(Role.TEACHER)));
+        Instant staleStartedAt = Instant.now().minusSeconds(600);
+        Instant newerStartedAt = Instant.now();
+        conversation.beginQuestion(newerStartedAt);
+        PendingQuestion pending = new PendingQuestion(conversation.getId(),
+                conversation.getCourse().getId(), UUID.randomUUID(), 1, List.of(), List.of(),
+                staleStartedAt, "新会话", null);
+        when(conversationRepository.findById(conversation.getId())).thenReturn(Optional.of(conversation));
+
+        transactions.abandon(pending);
+
+        assertThat(conversation.getQuestionStartedAt()).isEqualTo(newerStartedAt);
+        assertThat(conversation.getTitle()).isEqualTo("新会话");
+    }
+
+    @Test
+    void completeKeepsAMarkerThatANewerQuestionTookOver() {
+        UserAccount student = user(Role.STUDENT);
+        Conversation conversation = conversation(student, course(user(Role.TEACHER)));
+        Instant newerStartedAt = Instant.now();
+        conversation.beginQuestion(newerStartedAt);
+        Message userMessage = message(conversation, MessageRole.USER, 5, "过期的问题");
+        PendingQuestion pending = new PendingQuestion(conversation.getId(),
+                conversation.getCourse().getId(), userMessage.getId(), 5, List.of(), List.of(),
+                Instant.now().minusSeconds(600), "新会话", null);
+        when(conversationRepository.findById(conversation.getId())).thenReturn(Optional.of(conversation));
+        when(messageRepository.findById(userMessage.getId())).thenReturn(Optional.of(userMessage));
+        when(messageRepository.saveAndFlush(any())).thenAnswer(invocation -> {
+            Message saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", UUID.randomUUID());
+            ReflectionTestUtils.setField(saved, "createdAt", Instant.now());
+            return saved;
+        });
+
+        transactions.complete(pending, new RagQaResult("回答", true, "glm-test", List.of()));
+
+        assertThat(conversation.getQuestionStartedAt()).isEqualTo(newerStartedAt);
     }
 
     private static ConversationProperties properties() {

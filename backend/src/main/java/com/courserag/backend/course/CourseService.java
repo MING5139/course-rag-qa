@@ -4,7 +4,9 @@ import com.courserag.backend.auth.AuthenticatedUser;
 import com.courserag.backend.common.api.ApiException;
 import com.courserag.backend.common.api.PageResponse;
 import com.courserag.backend.common.security.ResourceAccessService;
+import com.courserag.backend.conversation.ConversationProperties;
 import com.courserag.backend.conversation.ConversationRepository;
+import com.courserag.backend.document.DocumentCountProjection;
 import com.courserag.backend.document.DocumentRepository;
 import com.courserag.backend.document.DocumentStatus;
 import com.courserag.backend.user.Role;
@@ -14,7 +16,12 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class CourseService {
@@ -23,15 +30,18 @@ public class CourseService {
     private final DocumentRepository documentRepository;
     private final ConversationRepository conversationRepository;
     private final ResourceAccessService resourceAccessService;
+    private final ConversationProperties conversationProperties;
 
     public CourseService(CourseRepository courseRepository, UserAccountRepository userRepository,
                          DocumentRepository documentRepository, ConversationRepository conversationRepository,
-                         ResourceAccessService resourceAccessService) {
+                         ResourceAccessService resourceAccessService,
+                         ConversationProperties conversationProperties) {
         this.courseRepository = courseRepository;
         this.userRepository = userRepository;
         this.documentRepository = documentRepository;
         this.conversationRepository = conversationRepository;
         this.resourceAccessService = resourceAccessService;
+        this.conversationProperties = conversationProperties;
     }
 
     @Transactional(readOnly = true)
@@ -42,7 +52,7 @@ public class CourseService {
                 ? courseRepository.findByTeacherIdOrderByUpdatedAtDesc(user.id(), pageable)
                 : courseRepository.findAllByOrderByUpdatedAtDesc(pageable);
         return new PageResponse<>(
-                courses.getContent().stream().map(this::toResponse).toList(),
+                toResponses(courses.getContent()),
                 courses.getNumber(), courses.getSize(), courses.getTotalElements(), courses.getTotalPages());
     }
 
@@ -71,17 +81,36 @@ public class CourseService {
     @Transactional
     public void delete(UUID courseId, AuthenticatedUser user) {
         Course course = resourceAccessService.requireManagedCourse(courseId, user);
-        if (documentRepository.existsByCourseId(courseId) || conversationRepository.existsByCourseId(courseId)) {
-            throw ApiException.conflict("COURSE_NOT_EMPTY", "请先删除课程资料和关联会话，再删除课程");
+        if (documentRepository.existsByCourseId(courseId)) {
+            throw ApiException.conflict("COURSE_NOT_EMPTY", "请先删除课程资料，再删除课程");
         }
+        if (conversationRepository.countActiveQuestions(
+                courseId, Instant.now().minus(conversationProperties.getQuestionTimeout())) > 0) {
+            throw ApiException.conflict("COURSE_BUSY", "课程下仍有会话正在回答，请稍后再试");
+        }
+        conversationRepository.deleteByCourseId(courseId);
         courseRepository.delete(course);
         courseRepository.flush();
     }
 
     private CourseResponse toResponse(Course course) {
-        UUID courseId = course.getId();
-        return CourseResponse.from(course, documentRepository.countByCourseId(courseId),
-                documentRepository.countByCourseIdAndStatus(courseId, DocumentStatus.READY));
+        return toResponses(List.of(course)).getFirst();
+    }
+
+    private List<CourseResponse> toResponses(List<Course> courses) {
+        List<UUID> courseIds = courses.stream().map(Course::getId).toList();
+        Map<UUID, DocumentCountProjection> counts = courseIds.isEmpty()
+                ? Map.of()
+                : documentRepository.countDocumentsByCourseIds(courseIds, DocumentStatus.READY).stream()
+                        .collect(Collectors.toMap(DocumentCountProjection::courseId, Function.identity()));
+        return courses.stream()
+                .map(course -> {
+                    DocumentCountProjection count = counts.get(course.getId());
+                    return CourseResponse.from(course,
+                            count == null ? 0 : count.total(),
+                            count == null ? 0 : count.ready());
+                })
+                .toList();
     }
 
     private void requireTeacher(AuthenticatedUser user) {

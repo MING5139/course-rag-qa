@@ -52,7 +52,12 @@ public class DocumentRecoveryService {
             }
             log.info("Document recovery requeued: documentId={}, courseId={}, processingVersion={}, retryCount={}",
                     document.getId(), document.getCourse().getId(), nextVersion, document.getRetryCount() + 1);
-            processingService.processAsync(document.getId(), nextVersion);
+            try {
+                processingService.processAsync(document.getId(), nextVersion);
+            } catch (RuntimeException exception) {
+                log.warn("Document recovery could not be submitted: documentId={}, courseId={}, processingVersion={}",
+                        document.getId(), document.getCourse().getId(), nextVersion, exception);
+            }
         }
     }
 }

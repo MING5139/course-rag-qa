@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class AuthService {
@@ -20,18 +21,22 @@ public class AuthService {
     private final UserAccountRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final String placeholderPasswordHash;
 
     public AuthService(UserAccountRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.placeholderPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
     @Transactional(readOnly = true)
     public AuthResponse login(LoginRequest request) {
         String username = request.username().trim();
         Optional<UserAccount> account = userRepository.findByUsername(username);
-        if (account.isEmpty() || !passwordEncoder.matches(request.password(), account.get().getPasswordHash())) {
+        String passwordHash = account.map(UserAccount::getPasswordHash).orElse(placeholderPasswordHash);
+        boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
+        if (account.isEmpty() || !passwordMatches) {
             log.info("Login failed: username={}", username);
             throw invalidCredentials();
         }

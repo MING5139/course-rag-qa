@@ -9,6 +9,7 @@ import java.time.Duration;
 public class DocumentProperties {
     private Path storageRoot = Path.of("storage/uploads");
     private long maxFileSizeBytes = 50L * 1024 * 1024;
+    private long maxUncompressedBytes = 200L * 1024 * 1024;
     private int maxDocumentsPerCourse = 50;
     private Duration staleAfter = Duration.ofMinutes(15);
     private long recoveryIntervalMs = 600_000;
@@ -18,6 +19,8 @@ public class DocumentProperties {
     public void setStorageRoot(Path storageRoot) { this.storageRoot = storageRoot; }
     public long getMaxFileSizeBytes() { return maxFileSizeBytes; }
     public void setMaxFileSizeBytes(long maxFileSizeBytes) { this.maxFileSizeBytes = maxFileSizeBytes; }
+    public long getMaxUncompressedBytes() { return maxUncompressedBytes; }
+    public void setMaxUncompressedBytes(long maxUncompressedBytes) { this.maxUncompressedBytes = maxUncompressedBytes; }
     public int getMaxDocumentsPerCourse() { return maxDocumentsPerCourse; }
     public void setMaxDocumentsPerCourse(int maxDocumentsPerCourse) { this.maxDocumentsPerCourse = maxDocumentsPerCourse; }
     public Duration getStaleAfter() { return staleAfter; }

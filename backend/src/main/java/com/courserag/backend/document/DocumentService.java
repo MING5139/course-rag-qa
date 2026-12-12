@@ -9,6 +9,7 @@ import com.courserag.backend.rag.RagGateway;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -56,21 +57,41 @@ public class DocumentService {
         ValidatedDocumentFile validated = fileValidator.validate(file);
         UUID documentId = UUID.randomUUID();
         StoredDocument stored = documentStorage.store(courseId, documentId, validated.extension(), file);
+        Document saved;
         try {
             if (documentRepository.existsByCourseIdAndContentHash(courseId, stored.contentHash())) {
                 throw ApiException.conflict("DUPLICATE_DOCUMENT", "该文件已上传到当前课程，可直接使用或重新解析");
             }
             Document document = new Document(documentId, course, validated.originalName(), stored.storagePath(),
                     validated.mimeType(), stored.sizeBytes(), stored.contentHash());
-            Document saved = documentRepository.saveAndFlush(document);
-            processingService.processAsync(saved.getId(), saved.getProcessingVersion());
-            return DocumentResponse.from(saved);
+            saved = documentRepository.saveAndFlush(document);
         } catch (RuntimeException exception) {
-            documentStorage.delete(stored.storagePath());
+            deleteStoredFileQuietly(stored, exception, courseId, user);
             if (exception instanceof DataIntegrityViolationException) {
                 throw ApiException.conflict("DUPLICATE_DOCUMENT", "该文件已上传到当前课程");
             }
             throw exception;
+        }
+        try {
+            processingService.processAsync(saved.getId(), saved.getProcessingVersion());
+        } catch (TaskRejectedException exception) {
+            documentRepository.markStuckFailed(
+                    saved.getId(), "资料处理队列已满，请稍后重新解析", Instant.now());
+            log.warn("Document processing submission rejected: documentId={}, courseId={}, teacherId={}",
+                    saved.getId(), courseId, user.id(), exception);
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "PROCESSING_QUEUE_FULL",
+                    "资料处理队列已满，资料已保存，请稍后在资料列表中重新解析");
+        }
+        return DocumentResponse.from(saved);
+    }
+
+    private void deleteStoredFileQuietly(
+            StoredDocument stored, RuntimeException original, UUID courseId, AuthenticatedUser user) {
+        try {
+            documentStorage.delete(stored.storagePath());
+        } catch (RuntimeException cleanupFailure) {
+            original.addSuppressed(cleanupFailure);
+            log.warn("Uploaded file cleanup failed: courseId={}, teacherId={}", courseId, user.id(), cleanupFailure);
         }
     }
 

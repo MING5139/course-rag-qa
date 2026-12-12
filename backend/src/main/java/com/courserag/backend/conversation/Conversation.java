@@ -15,6 +15,7 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Entity
@@ -107,5 +108,21 @@ public class Conversation {
     public void endQuestion() {
         questionStartedAt = null;
         updatedAt = Instant.now();
+    }
+
+    public boolean endQuestion(Instant expectedStartedAt) {
+        if (expectedStartedAt == null || questionStartedAt == null
+                || !expectedStartedAt.truncatedTo(ChronoUnit.MICROS)
+                        .equals(questionStartedAt.truncatedTo(ChronoUnit.MICROS))) {
+            return false;
+        }
+        endQuestion();
+        return true;
+    }
+
+    public void restoreQuestionRecord(String title, Instant lastQuestionAt) {
+        this.title = title;
+        this.lastQuestionAt = lastQuestionAt;
+        this.updatedAt = Instant.now();
     }
 }
