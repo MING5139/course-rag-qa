@@ -100,6 +100,15 @@ class DevelopmentPlanTest(unittest.TestCase):
         self.assertIn('临时课程、资料、会话和反馈已清理', m5_section)
         self.assertNotIn('- [ ]', m5_section)
 
+    def test_m6_is_complete_with_hardening_e2e_and_evaluation(self):
+        m6_section = PLAN.split('### M6：', maxsplit=1)[1].split('### M7：', maxsplit=1)[0]
+        self.assertIn('**状态：已完成', m6_section)
+        self.assertIn('Playwright', m6_section)
+        self.assertIn('evaluation-20261212T065903Z.json', m6_section)
+        self.assertIn('直接回答人工正确率 12/12', m6_section)
+        self.assertIn('资料不足拒答率 4/4', m6_section)
+        self.assertNotIn('- [ ]', m6_section)
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

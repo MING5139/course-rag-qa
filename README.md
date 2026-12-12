@@ -2,7 +2,7 @@
 
 本仓库采用 Vue 3、Spring Boot 和 Python FastAPI 三个应用，并使用 PostgreSQL 16 + pgvector 保存业务数据与向量索引。
 
-**当前进度：M1、M2、M3、M4、M5 已完成。** 已支持真实登录、课程管理、三类资料真实解析与 pgvector 建库、基于 READY 资料的 `glm-5.4` 可溯源问答、连续追问、拒答、历史恢复，以及学生“有用/需改进”反馈、原因与说明、教师课程范围反馈记录。
+**当前进度：M1、M2、M3、M4、M5、M6 已完成。** 已支持真实登录、课程管理、三类资料真实解析与 pgvector 建库、基于 READY 资料的 `glm-5.4` 可溯源问答、连续追问、拒答、历史恢复，以及学生“有用/需改进”反馈、原因与说明、教师课程范围反馈记录；并完成事务与恢复加固、结构化日志、频率与长度限制、索引一致性检查、Playwright 端到端测试和 24 题真实模型人工评测。
 
 ## 本机已验证工具链
 
@@ -143,7 +143,7 @@ pnpm dev
 - `backend/.env.example`：后端模型配置示例；从 `backend` 目录启动时会自动读取同目录 `.env`。
 - `frontend/.env.example`：前端 API 地址示例。
 - `rag-service/.env.example`：RAG 数据库及模型配置示例。
-- `docs/API_CONTRACT.md`：M1–M5 已实现的认证、课程、资料、建库、问答、引用、反馈与教师查询契约。
+- `docs/API_CONTRACT.md`：M1–M6 已实现的认证、课程、资料、建库、问答、引用、反馈、教师查询、请求追踪与限流契约。
 
 需要覆盖默认值时设置对应环境变量；Docker Compose 可读取根目录 `.env`。从 `backend` 目录启动时 Spring Boot 会读取 `backend/.env`，进程环境变量仍可覆盖；前端变量在各自终端或进程环境中配置。真实模型密钥只能放在本地 `.env`，该文件已被 Git 忽略。
 
@@ -165,7 +165,7 @@ cd ..
 ./scripts/dev-up.ps1
 ```
 
-当前 M1–M5 已完成：真实认证、课程与资料管理、向量建库、READY 白名单检索、真实大模型生成、引用校验、拒答、会话与引用快照、学生反馈和教师反馈记录均已接通。M6 将开展事务与连接池加固、频率限制、Playwright 端到端测试和人工问答评测。
+当前 M1–M6 已完成：真实认证、课程与资料管理、向量建库、READY 白名单检索、真实大模型生成、引用校验、拒答、会话与引用快照、学生反馈和教师反馈记录均已接通，并完成事务与恢复加固、频率与长度限制、索引一致性检查、Playwright 端到端测试和 24 题人工评测。M7 将准备演示数据、部署和验收材料。
 
 ### M2 真实联调冒烟
 
@@ -249,3 +249,7 @@ pnpm e2e
 ```
 
 Playwright 会依次启动数据库准备服务、桩模型、RAG 服务、后端和前端，再执行 `frontend/e2e/specs` 下的主流程与关键异常流程用例，结束后关闭全部进程。测试资料位于 `frontend/e2e/fixtures`，可用 `rag-service/.venv/Scripts/python.exe frontend/e2e/fixtures/generate_fixtures.py` 重新生成。涉及真实外部模型的问答质量由 `evaluation` 目录的人工评测集负责，不纳入普通自动化测试。
+
+### M6 人工问答评测
+
+`evaluation` 目录保存 24 题评测集、真实模型执行脚本和最近一次结果，执行方式与指标说明见 `evaluation/README.md`，指标结论记录在 `docs/DEVELOPMENT_PLAN.md` 的 M6 完成记录中。
