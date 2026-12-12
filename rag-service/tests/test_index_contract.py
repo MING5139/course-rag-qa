@@ -185,8 +185,9 @@ def test_index_contract_rejects_missing_or_blank_document(service_context, tmp_p
     )
 
     assert missing.status_code == 422
-    assert missing.json()["code"] == "DOCUMENT_CONTENT_INVALID"
+    assert missing.json()["code"] == "STORAGE_FILE_UNREADABLE"
     assert blank.status_code == 422
+    assert blank.json()["code"] == "DOCUMENT_CONTENT_INVALID"
     assert blank.json()["stage"] == "PARSING"
 
 
@@ -206,7 +207,7 @@ def test_index_contract_rejects_paths_outside_the_allowed_root(
         json=index_payload(document_id, Path("chapter.pdf")),
     )
     assert relative.status_code == 422
-    assert relative.json()["code"] == "DOCUMENT_CONTENT_INVALID"
+    assert relative.json()["code"] == "STORAGE_PATH_INVALID"
 
     allowed_root = tmp_path / "allowed"
     allowed_root.mkdir()
@@ -227,8 +228,26 @@ def test_index_contract_rejects_paths_outside_the_allowed_root(
     )
 
     assert rejected.status_code == 422
-    assert rejected.json()["code"] == "DOCUMENT_CONTENT_INVALID"
+    assert rejected.json()["code"] == "STORAGE_PATH_INVALID"
     assert accepted.status_code == 200
+
+
+def test_path_document_id_mismatch_is_rejected_with_a_dedicated_code(
+    service_context,
+    tmp_path: Path,
+) -> None:
+    client, _store = service_context
+    document_id = uuid.uuid4()
+    document = tmp_path / "chapter.pdf"
+    write_pdf(document)
+    payload = index_payload(uuid.uuid4(), document)
+
+    response = client.post(
+        f"/internal/documents/{document_id}/index", headers=TOKEN_HEADER, json=payload
+    )
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "INDEX_REQUEST_INVALID"
 
 
 def test_model_mismatch_returns_safe_structured_error(service_context, tmp_path: Path) -> None:

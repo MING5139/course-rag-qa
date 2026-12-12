@@ -8,7 +8,7 @@ import pymupdf
 from docx import Document
 from pptx import Presentation
 
-from app.errors import DocumentContentError
+from app.errors import DocumentContentError, StorageFileUnreadableError
 from app.settings import Settings
 
 
@@ -58,7 +58,7 @@ def clean_text(text: str) -> str:
     without_controls = "".join(
         character
         for character in text.replace("\r\n", "\n").replace("\r", "\n")
-        if character in "\n\t" or unicodedata.category(character) != "Cc"
+        if character in "\n\t" or unicodedata.category(character) not in {"Cc", "Cf"}
     )
     lines = [re.sub(r"[ \t\u00a0]+", " ", line).strip() for line in without_controls.split("\n")]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
@@ -169,7 +169,7 @@ def parser_for(path: Path) -> DocumentParser:
 
 def extract_document(path: Path) -> list[ExtractedSegment]:
     if not path.is_file():
-        raise DocumentContentError("服务端无法读取原始文件")
+        raise StorageFileUnreadableError("服务端无法读取原始文件", stage="PARSING")
     segments = parser_for(path).parse(path)
     if not any(clean_text(segment.text) for segment in segments):
         raise DocumentContentError("文档没有可提取的有效文字")

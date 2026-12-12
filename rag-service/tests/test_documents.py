@@ -16,7 +16,7 @@ from app.documents import (
     clean_text,
     extract_document,
 )
-from app.errors import DocumentContentError
+from app.errors import DocumentContentError, StorageFileUnreadableError
 from app.settings import Settings
 
 
@@ -153,6 +153,22 @@ def test_blank_segments_and_control_characters_do_not_enter_index() -> None:
             ExtractedSegment(" \n ", SourceLocation("PDF_PAGE", page_number=1), 1),
             ExtractedSegment("太短", SourceLocation("PDF_PAGE", page_number=2), 2),
         ])
+
+
+def test_zero_width_and_format_characters_are_removed() -> None:
+    assert clean_text("进\u200b程\u200c调\u200d度\ufeff") == "进程调度"
+    assert clean_text("线程\u00ad调度") == "线程调度"
+
+
+def test_unreadable_source_file_uses_a_dedicated_error_code(tmp_path: Path) -> None:
+    missing = tmp_path / "missing.pdf"
+
+    with pytest.raises(StorageFileUnreadableError) as error:
+        extract_document(missing)
+
+    assert error.value.code == "STORAGE_FILE_UNREADABLE"
+    assert error.value.status_code == 422
+    assert error.value.retryable is False
 
 
 def test_chunks_expose_serializable_source_metadata() -> None:

@@ -20,7 +20,8 @@ class Settings(BaseSettings):
     rag_embedding_provider: str = "hashing"
     rag_internal_service_token: str = DEFAULT_INTERNAL_SERVICE_TOKEN
     rag_storage_root: str = ""
-    rag_env: str = "local"
+    # Empty by default: only an explicit local/test RAG_ENV may use the documented default token.
+    rag_env: str = ""
     embedding_api_base: str = ""
     embedding_api_key: str = ""
     embedding_model: str = "hashing-local-v1"

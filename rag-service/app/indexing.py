@@ -5,7 +5,12 @@ from typing import Protocol
 
 from app.documents import StructuredChunker, extract_document
 from app.embeddings import EmbeddingProvider, create_embedding_provider
-from app.errors import EmbeddingConfigurationError, IndexResult, ModelConflictError
+from app.errors import (
+    EmbeddingConfigurationError,
+    EmbeddingUpstreamError,
+    IndexResult,
+    ModelConflictError,
+)
 from app.settings import Settings
 
 
@@ -64,7 +69,8 @@ class IndexingService:
         chunks = StructuredChunker(self.settings).chunk(segments)
         vectors = self.provider.embed([chunk.content for chunk in chunks])
         if len(vectors) != len(chunks):
-            raise ModelConflictError("Embedding 返回数量与知识分段数量不一致")
+            # An upstream anomaly, not a model conflict: safe to retry.
+            raise EmbeddingUpstreamError("Embedding 返回数量与知识分段数量不一致", 502)
         if any(len(vector) != self.provider.dimension for vector in vectors):
             raise EmbeddingConfigurationError("Embedding 向量维度与当前配置不一致")
         return self.store.replace(

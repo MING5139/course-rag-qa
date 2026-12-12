@@ -153,3 +153,25 @@ def test_openai_compatible_provider_retries_rate_limit_with_exponential_backoff(
     assert vectors == [[0.1, 0.2]]
     assert calls == 3
     assert sleeps == [0.5, 1.0]
+
+
+def test_exhausted_rate_limit_is_reported_as_not_retryable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("app.embeddings.time.sleep", lambda _seconds: None)
+    settings = Settings(
+        rag_embedding_provider="openai",
+        embedding_api_base="https://provider.example/v1",
+        embedding_api_key="test-key",
+        embedding_dimension=2,
+        embedding_max_attempts=2,
+        embedding_retry_backoff_seconds=0,
+    )
+    transport = httpx.MockTransport(lambda _request: httpx.Response(429, json={"error": "limited"}))
+
+    with pytest.raises(EmbeddingUpstreamError) as error:
+        OpenAICompatibleEmbeddingProvider(settings, transport).embed(["text"])
+
+    assert error.value.status_code == 503
+    assert error.value.code == "EMBEDDING_UPSTREAM_ERROR"
+    assert error.value.retryable is False

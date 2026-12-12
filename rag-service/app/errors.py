@@ -10,6 +10,7 @@ class ServiceError(Exception):
         message: str,
         stage: str,
         cause: Exception | None = None,
+        retryable: bool | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
@@ -17,9 +18,12 @@ class ServiceError(Exception):
         self.message = message
         self.stage = stage
         self.cause = cause
+        self._retryable = retryable
 
     @property
     def retryable(self) -> bool:
+        if self._retryable is not None:
+            return self._retryable
         return self.status_code >= 500
 
     def as_dict(self) -> dict[str, Any]:
@@ -29,6 +33,26 @@ class ServiceError(Exception):
 class DocumentContentError(ServiceError):
     def __init__(self, message: str, cause: Exception | None = None) -> None:
         super().__init__(422, "DOCUMENT_CONTENT_INVALID", message, "PARSING", cause)
+
+
+class StoragePathInvalidError(ServiceError):
+    def __init__(self, message: str, cause: Exception | None = None) -> None:
+        super().__init__(422, "STORAGE_PATH_INVALID", message, "VALIDATING", cause)
+
+
+class StorageFileUnreadableError(ServiceError):
+    def __init__(
+        self,
+        message: str,
+        cause: Exception | None = None,
+        stage: str = "VALIDATING",
+    ) -> None:
+        super().__init__(422, "STORAGE_FILE_UNREADABLE", message, stage, cause)
+
+
+class IndexRequestInvalidError(ServiceError):
+    def __init__(self, message: str, cause: Exception | None = None) -> None:
+        super().__init__(422, "INDEX_REQUEST_INVALID", message, "VALIDATING", cause)
 
 
 class ModelConflictError(ServiceError):
@@ -47,8 +71,11 @@ class EmbeddingUpstreamError(ServiceError):
         message: str,
         status_code: int = 502,
         cause: Exception | None = None,
+        retryable: bool | None = None,
     ) -> None:
-        super().__init__(status_code, "EMBEDDING_UPSTREAM_ERROR", message, "EMBEDDING", cause)
+        super().__init__(
+            status_code, "EMBEDDING_UPSTREAM_ERROR", message, "EMBEDDING", cause, retryable
+        )
 
 
 class LlmConfigurationError(ServiceError):
@@ -63,8 +90,9 @@ class LlmUpstreamError(ServiceError):
         status_code: int = 502,
         cause: Exception | None = None,
         stage: str = "GENERATING",
+        retryable: bool | None = None,
     ) -> None:
-        super().__init__(status_code, "LLM_UPSTREAM_ERROR", message, stage, cause)
+        super().__init__(status_code, "LLM_UPSTREAM_ERROR", message, stage, cause, retryable)
 
 
 @dataclass(frozen=True)

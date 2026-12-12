@@ -22,6 +22,16 @@ class FakeQaService:
         }
 
 
+class RefusingQaService:
+    def answer(self, course_id, question, history, ready_document_ids):
+        return {
+            "answer": "未在当前课程资料中找到足够依据，请调整问题或联系教师补充资料。",
+            "refusal": True,
+            "model": None,
+            "citations": [],
+        }
+
+
 def payload() -> dict:
     return {
         "courseId": str(uuid.uuid4()),
@@ -52,3 +62,21 @@ def test_qa_contract_requires_internal_token_and_valid_question() -> None:
     assert response.status_code == 200
     assert response.json()["citations"][0]["number"] == 1
     assert response.json()["citations"][0]["excerpt"] == "真实原文"
+
+
+def test_refusal_response_serializes_a_null_model() -> None:
+    app.dependency_overrides[get_qa_service] = lambda: RefusingQaService()
+    try:
+        with TestClient(app) as client:
+            response = client.post(
+                "/internal/qa", json=payload(),
+                headers={"X-Internal-Service-Token": "local-rag-internal-token-change-me"},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["refusal"] is True
+    assert body["model"] is None
+    assert body["citations"] == []

@@ -66,3 +66,19 @@ def test_chat_client_does_not_retry_permanent_client_error() -> None:
     with pytest.raises(LlmConfigurationError):
         client.complete([])
     assert calls == 1
+
+
+def test_exhausted_rate_limit_is_reported_as_not_retryable() -> None:
+    from app.errors import LlmUpstreamError
+
+    client = OpenAICompatibleChatClient(
+        settings(),
+        httpx.MockTransport(lambda _request: httpx.Response(429, json={"error": "limited"})),
+    )
+
+    with pytest.raises(LlmUpstreamError) as error:
+        client.complete([{"role": "user", "content": "question"}], stage="REWRITING")
+
+    assert error.value.status_code == 503
+    assert error.value.stage == "REWRITING"
+    assert error.value.retryable is False

@@ -1,24 +1,66 @@
+import threading
 import uuid
+from contextlib import contextmanager
 from typing import Any
 
 import psycopg
 from psycopg.types.json import Jsonb
+from psycopg_pool import ConnectionPool
 
 from app.documents import DocumentChunk
 from app.errors import IndexResult, ModelConflictError, ServiceError
 from app.indexing import IndexJob
 from app.migrations import psycopg_dsn
 
+POOL_MIN_SIZE = 1
+POOL_MAX_SIZE = 8
+POOL_ACQUIRE_TIMEOUT_SECONDS = 5.0
+
+_pools: dict[str, ConnectionPool] = {}
+_pools_lock = threading.Lock()
+
+
+def get_connection_pool(database_url: str) -> ConnectionPool:
+    """Return the process-wide pool for *database_url*, creating it on first use."""
+    dsn = psycopg_dsn(database_url)
+    with _pools_lock:
+        pool = _pools.get(dsn)
+        if pool is None or pool.closed:
+            pool = ConnectionPool(
+                dsn,
+                min_size=POOL_MIN_SIZE,
+                max_size=POOL_MAX_SIZE,
+                timeout=POOL_ACQUIRE_TIMEOUT_SECONDS,
+                open=True,
+            )
+            _pools[dsn] = pool
+        return pool
+
+
+def close_connection_pools() -> None:
+    with _pools_lock:
+        pools = list(_pools.values())
+        _pools.clear()
+    for pool in pools:
+        pool.close()
+
 
 class VectorIndexRepository:
-    def __init__(self, database_url: str) -> None:
+    def __init__(self, database_url: str, pool: ConnectionPool | None = None) -> None:
         self.database_url = database_url
+        self._pool = pool
+
+    @contextmanager
+    def _connection(self):
+        pool = self._pool or get_connection_pool(self.database_url)
+        with pool.connection() as connection:
+            yield connection
 
     def find_idempotent(
         self, job: IndexJob, model: str, dimension: int
     ) -> IndexResult | None:
         try:
-            with psycopg.connect(psycopg_dsn(self.database_url)) as connection:
+            with self._connection() as connection:
                 return self._idempotent_result(connection, job, model, dimension)
         except ServiceError:
             raise
@@ -34,7 +76,7 @@ class VectorIndexRepository:
         vectors: list[list[float]],
     ) -> IndexResult:
         try:
-            with psycopg.connect(psycopg_dsn(self.database_url)) as connection:
+            with self._connection() as connection:
                 with connection.transaction():
                     connection.execute(
                         "SELECT pg_advisory_xact_lock(hashtext(%s))",
@@ -97,7 +139,7 @@ class VectorIndexRepository:
 
     def delete(self, document_id: uuid.UUID) -> int:
         try:
-            with psycopg.connect(psycopg_dsn(self.database_url)) as connection:
+            with self._connection() as connection:
                 with connection.transaction():
                     deleted = connection.execute(
                         "DELETE FROM rag.document_chunks WHERE document_id = %s",
@@ -112,7 +154,7 @@ class VectorIndexRepository:
             raise self._storage_error(exception) from exception
 
     def count_chunks(self, document_id: uuid.UUID) -> int:
-        with psycopg.connect(psycopg_dsn(self.database_url)) as connection:
+        with self._connection() as connection:
             return connection.execute(
                 "SELECT count(*) FROM rag.document_chunks WHERE document_id = %s",
                 (document_id,),
@@ -120,7 +162,7 @@ class VectorIndexRepository:
 
     def list_index_states(self, limit: int) -> list[dict[str, Any]]:
         try:
-            with psycopg.connect(psycopg_dsn(self.database_url)) as connection:
+            with self._connection() as connection:
                 rows = connection.execute(
                     """
                     SELECT s.document_id, s.course_id, s.processing_version, s.embedding_model,
@@ -150,7 +192,7 @@ class VectorIndexRepository:
         ]
 
     def fetch_chunks(self, document_id: uuid.UUID) -> list[dict[str, Any]]:
-        with psycopg.connect(psycopg_dsn(self.database_url)) as connection:
+        with self._connection() as connection:
             rows = connection.execute(
                 """
                 SELECT chunk_id, chunk_index, content, source_location,
@@ -184,7 +226,7 @@ class VectorIndexRepository:
             return []
         vector = self._vector_literal(query_vector)
         try:
-            with psycopg.connect(psycopg_dsn(self.database_url)) as connection:
+            with self._connection() as connection:
                 rows = connection.execute(
                     """
                     SELECT chunk_id, document_id, document_name, original_text, source_location,

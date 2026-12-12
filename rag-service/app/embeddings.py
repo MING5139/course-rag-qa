@@ -93,8 +93,9 @@ class OpenAICompatibleEmbeddingProvider:
                 last_error = EmbeddingUpstreamError("Embedding 服务连接或响应超时", 504, exception)
             except httpx.HTTPStatusError as exception:
                 if exception.response.status_code == 429:
+                    # Already retried here with backoff; the caller must not retry again.
                     last_error = EmbeddingUpstreamError(
-                        "Embedding 服务触发限流，请稍后重试", 503, exception
+                        "Embedding 服务触发限流，请稍后重试", 503, exception, retryable=False
                     )
                 elif exception.response.status_code >= 500:
                     last_error = EmbeddingUpstreamError("Embedding 服务暂时不可用", 502, exception)

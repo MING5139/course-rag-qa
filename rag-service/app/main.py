@@ -12,7 +12,13 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 
-from app.errors import DocumentContentError, ServiceError
+from app.embeddings import create_embedding_provider
+from app.errors import (
+    IndexRequestInvalidError,
+    ServiceError,
+    StorageFileUnreadableError,
+    StoragePathInvalidError,
+)
 from app.indexing import IndexingService, IndexJob
 from app.logging_context import (
     REQUEST_ID_HEADER,
@@ -22,7 +28,7 @@ from app.logging_context import (
 )
 from app.qa import QaService, create_qa_service
 from app.settings import get_settings
-from app.vector_store import VectorIndexRepository
+from app.vector_store import VectorIndexRepository, close_connection_pools
 
 logger = logging.getLogger(__name__)
 
@@ -30,8 +36,11 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def validate_settings_on_startup(_: FastAPI):
     configure_logging()
-    get_settings()
+    settings = get_settings()
+    # Fail fast when the configured embedding provider cannot be built.
+    create_embedding_provider(settings)
     yield
+    close_connection_pools()
 
 
 app = FastAPI(
@@ -136,7 +145,7 @@ class CitationResponse(ApiModel):
 class QaResponse(ApiModel):
     answer: str
     refusal: bool
-    model: str
+    model: str | None
     citations: list[CitationResponse]
 
 
@@ -163,13 +172,13 @@ def get_qa_service() -> QaService:
 def resolve_storage_path(raw_path: str) -> Path:
     path = Path(raw_path)
     if not path.is_absolute():
-        raise DocumentContentError("资料文件路径无效，请重新上传")
+        raise StoragePathInvalidError("资料文件路径无效，请重新上传")
     resolved = path.resolve()
     allowed_root = get_settings().rag_storage_root.strip()
     if allowed_root and Path(allowed_root).resolve() not in resolved.parents:
-        raise DocumentContentError("资料文件路径超出允许范围")
+        raise StoragePathInvalidError("资料文件路径超出允许范围")
     if not resolved.is_file():
-        raise DocumentContentError("资料文件不可访问，请重新上传")
+        raise StorageFileUnreadableError("资料文件不可访问，请重新上传")
     return resolved
 
 
@@ -182,6 +191,15 @@ async def service_error_handler(_request: Request, exception: ServiceError) -> J
             exception.code,
             exception.stage,
             exc_info=(type(logged_exception), logged_exception, logged_exception.__traceback__),
+        )
+    elif exception.status_code >= 400:
+        # Client-side failures are expected traffic; log only safe identifiers and the
+        # safe Chinese message - never storage paths, document text, questions or secrets.
+        logger.warning(
+            "RAG request rejected: code=%s stage=%s message=%s",
+            exception.code,
+            exception.stage,
+            exception.message,
         )
     return JSONResponse(
         status_code=exception.status_code,
@@ -227,7 +245,7 @@ def index_document(
     service: Annotated[IndexingService, Depends(get_indexing_service)],
 ) -> IndexResponse:
     if document_id != request.document_id:
-        raise DocumentContentError("路径与请求中的资料 ID 不一致")
+        raise IndexRequestInvalidError("路径与请求中的资料 ID 不一致")
     storage_path = resolve_storage_path(request.storage_path)
     job = IndexJob(
         course_id=request.course_id,
