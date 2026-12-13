@@ -105,7 +105,7 @@
 | `GET /courses?page=0&size=20` | 已登录 | 分页课程列表 | 教师查看本人课程，学生查看可访问课程 |
 | `POST /courses` | TEACHER | 201 课程 | 名称 1～100 字符，简介最多 500 字符 |
 | `PUT /courses/{courseId}` | 课程负责教师 | 200 课程 | 跨教师操作返回 403 |
-| `DELETE /courses/{courseId}` | 课程负责教师 | 204 | 课程仍有资料时返回 409 `COURSE_NOT_EMPTY`；级联删除该课程下的会话、消息与反馈；有会话正在回答时返回 409 `COURSE_BUSY` |
+| `DELETE /courses/{courseId}` | 课程负责教师 | 204 | 课程仍有资料时返回 409 `COURSE_NOT_EMPTY`；级联删除该课程下的会话、消息与反馈；删除前以 `FOR UPDATE NOWAIT` 锁定课程下全部会话，拿不到锁或仍有会话正在回答时返回 409 `COURSE_BUSY` |
 
 课程对象：
 
@@ -138,14 +138,14 @@
 | `GET /conversations?courseId={uuid}` | 已登录 | 200 会话数组 | 学生仅本人会话；教师仅本人课程范围内 |
 | `POST /conversations` | STUDENT | 201 会话 | 请求包含 `courseId` 和可选 `title` |
 | `GET /conversations/{conversationId}/messages` | 会话所有者或授权教师 | 200 消息数组 | 按创建时间升序 |
-| `DELETE /conversations/{conversationId}` | 会话所属学生或课程负责教师 | 204 | 级联删除该会话的消息与反馈；会话不存在返回 404 `CONVERSATION_NOT_FOUND`，他人会话返回 403 `RESOURCE_ACCESS_DENIED`，会话正在回答时返回 409 `CONVERSATION_BUSY` |
+| `DELETE /conversations/{conversationId}` | 会话所属学生或课程负责教师 | 204 | 级联删除该会话的消息与反馈；删除前以 `FOR UPDATE NOWAIT` 锁定会话行，拿不到锁或会话正在回答时返回 409 `CONVERSATION_BUSY`；会话不存在返回 404 `CONVERSATION_NOT_FOUND`，他人会话返回 403 `RESOURCE_ACCESS_DENIED` |
 | `POST /conversations/{conversationId}/questions` | 会话所属学生 | 200 问答结果 | 请求 `content`，1～4000 字符；首版非流式 |
 | `POST /messages/{messageId}/feedback` | 消息所属会话学生 | 200 反馈 | 请求 `rating/reason/comment`，同一消息再次提交为更新 |
 | `GET /feedback?courseId={uuid}&rating=DOWN&page=0&size=20` | TEACHER | 200 分页反馈记录 | `courseId/rating` 可选，仅本人课程；按更新时间倒序 |
 
 问答成功响应为 `{ "userMessage": {...}, "assistantMessage": {...} }`。消息包含 `id/conversationId/role/content/citations/model/refusal/createdAt/feedback`；新消息和未评价消息的 `feedback=null`，历史助手消息携带当前反馈。引用对象字段为 `number/chunkId/documentId/documentName/location/excerpt`，`number` 是系统预分配且与答案 `[n]` 对应的显式编号。`location` 使用页码、幻灯片号或标题/段落定位，原文和位置均来自数据库快照，不由模型生成。依据不足时助手消息 `refusal=true`、`citations=[]`，HTTP 仍为 200。
 
-会话创建和提问仅允许学生；列表中学生仅见本人会话，教师仅见本人课程内会话；消息读取允许会话所属学生或课程负责教师。后端以最近 8 条既有消息作为追问上下文，每条历史按 Unicode 码点安全截断到最多 4000 字符。提问拆分为两个短事务：准备事务以 `FOR UPDATE NOWAIT` 锁定会话、校验归属、读取历史与 READY 资料、写入用户消息并标记会话“提问中”；RAG 调用在事务之外执行，不占用数据库连接；完成事务写入助手消息并清除标记。消息按会话内递增的 `sequenceNo` 排序，并由 `(conversation_id, sequence_no)` 唯一约束保证顺序。锁被占用或会话仍有未超时的提问标记时立即返回 `409 QUESTION_IN_PROGRESS`；标记默认 5 分钟未清除后允许新提问接管。完成和放弃只清除本次写入的标记（按标记时间戳比对），标记已被新提问接管时不再清除，避免旧提问清掉新提问的标记。RAG 异常时删除本次用户消息、清除标记并回退本次写入的会话标题与最近提问时间；超时返回 504，其余上游问答错误返回 502；清理本身失败不会掩盖原始错误。
+会话创建和提问仅允许学生；列表中学生仅见本人会话，教师仅见本人课程内会话；消息读取允许会话所属学生或课程负责教师。后端以最近 8 条既有消息作为追问上下文，每条历史按 Unicode 码点安全截断到最多 4000 字符。提问拆分为两个短事务：准备事务以 `FOR UPDATE NOWAIT` 锁定会话、校验归属、读取历史与 READY 资料、写入用户消息并标记会话“提问中”；RAG 调用在事务之外执行，不占用数据库连接；完成事务写入助手消息并清除标记。消息按会话内递增的 `sequenceNo` 排序，并由 `(conversation_id, sequence_no)` 唯一约束保证顺序。锁被占用或会话仍有未超时的提问标记时立即返回 `409 QUESTION_IN_PROGRESS`；标记默认 5 分钟未清除后允许新提问接管。完成和放弃只清除本次写入的标记（按标记时间戳比对），标记已被新提问接管时不再清除，避免旧提问清掉新提问的标记。RAG 异常时删除本次用户消息、清除标记并回退本次写入的会话标题与最近提问时间；超时返回 504，其余上游问答错误返回 502；清理本身失败不会掩盖原始错误。删除会话使用同一条 `FOR UPDATE NOWAIT` 锁，锁被提问准备占用或会话仍有未超时的提问标记时立即返回 `409 CONVERSATION_BUSY`，不与提问准备交错。
 
 反馈请求 `rating` 为 `UP/DOWN`。无用评价的 `reason` 必填，取值为 `INACCURATE`、`NOT_ANSWERED`、`CITATION_MISMATCH` 或 `OTHER`；有用评价的 `reason` 必须为 `null`。`comment` 可空、最多 1000 字符，保存前去除首尾空白。响应为 `messageId/rating/reason/comment/createdAt/updatedAt`。同一消息仅保留一条反馈，重复提交更新原记录。只能评价本人会话中的助手消息，用户消息返回 `422 FEEDBACK_NOT_ALLOWED`，非法评价组合返回 `422 INVALID_FEEDBACK`。
 
@@ -258,7 +258,7 @@ RAG 服务必须在 SQL 检索时同时限定 `courseId`、Embedding 模型、�
 }
 ```
 
-`name` 去除首尾空白后为 1～100 字符，`description` 最多 500 字符。同一教师下课程名称忽略大小写唯一，冲突返回 `409 COURSE_NAME_CONFLICT`；课程仍有关联资料时返回 `409 COURSE_NOT_EMPTY`；课程下仍有会话处于“提问中”时返回 `409 COURSE_BUSY`。删除课程会级联删除该课程下的会话、消息和反馈。
+`name` 去除首尾空白后为 1～100 字符，`description` 最多 500 字符。同一教师下课程名称忽略大小写唯一，冲突返回 `409 COURSE_NAME_CONFLICT`；课程仍有关联资料时返回 `409 COURSE_NOT_EMPTY`；课程下仍有会话处于“提问中”时返回 `409 COURSE_BUSY`；删除前先以 `FOR UPDATE NOWAIT` 锁定课程下全部会话，锁被提问准备占用时同样返回 `409 COURSE_BUSY` 而不等待。删除课程会级联删除该课程下的会话、消息和反馈。
 
 分页响应为 `{ "items": [], "page": 0, "size": 20, "totalElements": 0, "totalPages": 0 }`。课程项在原有字段上增加 `documentCount` 和 `readyDocumentCount`，用于列表展示，不作为权限依据。
 
@@ -300,7 +300,7 @@ RAG 服务必须在 SQL 检索时同时限定 `courseId`、Embedding 模型、�
 - 所有异步更新同时匹配资料 ID、处理版本和当前状态，旧任务或重复任务不得覆盖新版本结果。
 - 启动时扫描全部 `PENDING/PARSING` 资料：重试次数未达上限时提升处理版本并重新入队，达到上限时标记为 `FAILED` 并给出可读原因，避免无限重试；运行期间每 10 分钟扫描超过 15 分钟未更新的同类资料。恢复扫描逐条处理，单份资料入队失败只记录告警，不影响其余资料。资料恢复、限流窗口清理和索引对账共用 `spring.task.scheduling.pool.size`（默认 3）的调度线程池，避免耗时的对账阻塞其他定时任务。启动时同时清除中断的提问标记，并删除没有对应回答的用户消息。
 - 建库调用对连接/读取超时和 5xx 做有限重试；最终失败保存可读的 `failureReason`。删除索引失败时保留资料并返回 502/504，文件删除失败时保留 FAILED 记录供重试。
-- 每 30 分钟（启动 2 分钟后首次执行，间隔由 `app.documents.consistency-check-interval-ms` 配置）比对业务资料与 RAG 索引状态：业务记录已不存在或资料为 `FAILED` 的残留索引会自动删除，删除失败保留并在下次检查重试；清理前会重新读取资料状态，资料已被重新处理时跳过，避免误删新索引；`READY` 资料缺少索引或分段数不一致时只记录告警，由教师重新解析修复；`PENDING/PARSING` 资料不参与清理，避免影响进行中的建库。索引状态列表被 RAG 截断（`truncated=true`）时整轮检查跳过，不基于不完整数据做任何删除。
+- 每 30 分钟（启动 2 分钟后首次执行，间隔由 `app.documents.consistency-check-interval-ms` 配置）比对业务资料与 RAG 索引状态：业务记录已不存在或资料为 `FAILED` 的残留索引会自动删除，删除失败保留并在下次检查重试；清理前会重新读取资料状态，资料已被重新处理时跳过，避免误删新索引；`READY` 资料缺少索引或分段数不一致时只记录告警，由教师重新解析修复；`PENDING/PARSING` 资料不参与清理，避免影响进行中的建库。索引状态列表被 RAG 截断（`truncated=true`）时整轮检查跳过，不基于不完整数据做任何删除，并在告警中带上当前返回的条目数，便于判断是否需要调大 `INDEX_STATE_MAX_DOCUMENTS`。
 
 ### 6.4 M3 真实解析与向量索引
 
