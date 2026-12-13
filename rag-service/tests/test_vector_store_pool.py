@@ -2,8 +2,10 @@ import uuid
 from contextlib import contextmanager
 
 import pytest
+from psycopg_pool import PoolTimeout
 
 from app import vector_store
+from app.errors import ServiceError
 from app.vector_store import (
     VectorIndexRepository,
     close_connection_pools,
@@ -90,6 +92,13 @@ def test_repository_operations_use_an_injected_pool() -> None:
     assert "count(*)" in pool.connection_instance.statements[0]
 
 
+class ExhaustedPool:
+    @contextmanager
+    def connection(self):
+        raise PoolTimeout("couldn't get a connection after 5.00 sec")
+        yield  # pragma: no cover
+
+
 def test_repository_falls_back_to_the_shared_pool(monkeypatch: pytest.MonkeyPatch) -> None:
     pool = FakePool()
     monkeypatch.setattr(vector_store, "get_connection_pool", lambda _url: pool)
@@ -97,3 +106,19 @@ def test_repository_falls_back_to_the_shared_pool(monkeypatch: pytest.MonkeyPatc
 
     assert repository.count_chunks(uuid.uuid4()) == 7
     assert pool.acquired == 1
+
+
+def test_pool_exhaustion_is_reported_as_a_retryable_storage_error() -> None:
+    pool = ExhaustedPool()
+    repository = VectorIndexRepository("postgresql+psycopg://user@localhost/db", pool=pool)
+
+    with pytest.raises(ServiceError) as index_error:
+        repository.list_index_states(10)
+    with pytest.raises(ServiceError) as search_error:
+        repository.search(uuid.uuid4(), [0.1], "model", 1, [uuid.uuid4()])
+
+    assert index_error.value.status_code == 503
+    assert index_error.value.code == "INDEX_STORAGE_ERROR"
+    assert search_error.value.status_code == 503
+    assert search_error.value.code == "RETRIEVAL_STORAGE_ERROR"
+    assert search_error.value.retryable is True

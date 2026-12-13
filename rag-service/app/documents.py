@@ -11,6 +11,9 @@ from pptx import Presentation
 from app.errors import DocumentContentError, StorageFileUnreadableError
 from app.settings import Settings
 
+# ZWJ/ZWNJ are format characters too, but they join emoji and shape Persian and Indic text.
+INVISIBLE_CHARACTERS = frozenset({"\u200b", "\u00ad", "\ufeff"})
+
 
 @dataclass(frozen=True)
 class SourceLocation:
@@ -58,7 +61,11 @@ def clean_text(text: str) -> str:
     without_controls = "".join(
         character
         for character in text.replace("\r\n", "\n").replace("\r", "\n")
-        if character in "\n\t" or unicodedata.category(character) not in {"Cc", "Cf"}
+        if character in "\n\t"
+        or (
+            unicodedata.category(character) != "Cc"
+            and character not in INVISIBLE_CHARACTERS
+        )
     )
     lines = [re.sub(r"[ \t\u00a0]+", " ", line).strip() for line in without_controls.split("\n")]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()

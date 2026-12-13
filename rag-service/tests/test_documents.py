@@ -155,9 +155,11 @@ def test_blank_segments_and_control_characters_do_not_enter_index() -> None:
         ])
 
 
-def test_zero_width_and_format_characters_are_removed() -> None:
-    assert clean_text("进\u200b程\u200c调\u200d度\ufeff") == "进程调度"
+def test_invisible_characters_are_removed_but_joining_characters_are_kept() -> None:
+    assert clean_text("进\u200b程调\ufeff度") == "进程调度"
     assert clean_text("线程\u00ad调度") == "线程调度"
+    assert clean_text("👩\u200d💻") == "👩\u200d💻"
+    assert clean_text("می\u200cشود") == "می\u200cشود"
 
 
 def test_unreadable_source_file_uses_a_dedicated_error_code(tmp_path: Path) -> None:
