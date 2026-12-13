@@ -246,6 +246,32 @@ describe('M2 course workflows and M3 document indexing', () => {
     wrapper.unmount()
   })
 
+  it('skips overlapping background polls while one is still in flight', async () => {
+    vi.useFakeTimers()
+    let resolvePoll!: (value: CourseDocument[]) => void
+    listDocumentsMock
+      .mockResolvedValueOnce([document('PENDING')])
+      .mockImplementationOnce(() => new Promise(resolve => { resolvePoll = resolve }))
+      .mockResolvedValue([{ ...document('READY'), id: 'document-course-2', courseId: 'course-2' }])
+    const wrapper = mountDocuments()
+    await flushPromises()
+
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(listDocumentsMock).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(listDocumentsMock).toHaveBeenCalledTimes(2)
+
+    route.params.courseId = 'course-2'
+    await flushPromises()
+    expect(listDocumentsMock).toHaveBeenCalledTimes(3)
+    expect(listDocumentsMock).toHaveBeenLastCalledWith('course-2')
+
+    resolvePoll([document('PENDING')])
+    await flushPromises()
+    expect(wrapper.text()).toContain('知识片段：12')
+    wrapper.unmount()
+  })
+
   it('ignores a stale document response after the course has changed', async () => {
     let resolveFirst!: (value: CourseDocument[]) => void
     listDocumentsMock

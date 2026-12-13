@@ -20,13 +20,16 @@ const errorMessage = ref('')
 const noticeMessage = ref('')
 let pollTimer: number | undefined
 let documentRequest = 0
+let pendingLoads = 0
 
 const hasProcessingDocuments = computed(() => documents.value.some(document =>
   document.status === 'PENDING' || document.status === 'PARSING'))
 
 async function loadDocuments(background = false): Promise<void> {
+  if (background && pendingLoads > 0) return
   const requestId = ++documentRequest
   const requestedCourseId = courseId.value
+  pendingLoads += 1
   refreshing.value = true
   if (!background) loading.value = true
   try {
@@ -37,6 +40,7 @@ async function loadDocuments(background = false): Promise<void> {
   } catch (error) {
     if (requestId === documentRequest) errorMessage.value = apiErrorMessage(error, '资料列表加载失败')
   } finally {
+    pendingLoads -= 1
     if (requestId === documentRequest) {
       refreshing.value = false
       loading.value = false
