@@ -22,6 +22,7 @@ import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Duration;
@@ -197,8 +198,7 @@ class ConversationServiceTest {
         UserAccount student = user(Role.STUDENT);
         Course course = course(user(Role.TEACHER));
         Conversation conversation = conversation(student, course);
-        when(resourceAccessService.requireConversationAccess(
-                conversation.getId(), AuthenticatedUser.from(student))).thenReturn(conversation);
+        when(conversationRepository.findLockedById(conversation.getId())).thenReturn(Optional.of(conversation));
 
         conversationService.delete(conversation.getId(), AuthenticatedUser.from(student));
 
@@ -213,13 +213,42 @@ class ConversationServiceTest {
         Conversation conversation = conversation(student, course);
         conversation.beginQuestion(Instant.now());
         when(properties.getQuestionTimeout()).thenReturn(Duration.ofMinutes(5));
-        when(resourceAccessService.requireConversationAccess(
-                conversation.getId(), AuthenticatedUser.from(student))).thenReturn(conversation);
+        when(conversationRepository.findLockedById(conversation.getId())).thenReturn(Optional.of(conversation));
 
         assertThatThrownBy(() -> conversationService.delete(
                 conversation.getId(), AuthenticatedUser.from(student)))
                 .isInstanceOfSatisfying(ApiException.class, exception ->
                         assertThat(exception.getCode()).isEqualTo("CONVERSATION_BUSY"));
+        verify(conversationRepository, never()).delete(any());
+    }
+
+    @Test
+    void refusesToDeleteConversationWhileAQuestionIsBeingPrepared() {
+        UserAccount student = user(Role.STUDENT);
+        Conversation conversation = conversation(student, course(user(Role.TEACHER)));
+        when(conversationRepository.findLockedById(conversation.getId()))
+                .thenThrow(new PessimisticLockingFailureException("row is locked"));
+
+        assertThatThrownBy(() -> conversationService.delete(
+                conversation.getId(), AuthenticatedUser.from(student)))
+                .isInstanceOfSatisfying(ApiException.class, exception ->
+                        assertThat(exception.getCode()).isEqualTo("CONVERSATION_BUSY"));
+        verify(conversationRepository, never()).delete(any());
+    }
+
+    @Test
+    void anotherStudentCannotDeleteSomeoneElsesConversation() {
+        UserAccount owner = user(Role.STUDENT);
+        UserAccount other = user(Role.STUDENT);
+        Conversation conversation = conversation(owner, course(user(Role.TEACHER)));
+        when(conversationRepository.findLockedById(conversation.getId())).thenReturn(Optional.of(conversation));
+        doThrow(ApiException.forbidden("RESOURCE_ACCESS_DENIED", "无权访问该会话"))
+                .when(resourceAccessService).requireConversationAccess(conversation, AuthenticatedUser.from(other));
+
+        assertThatThrownBy(() -> conversationService.delete(
+                conversation.getId(), AuthenticatedUser.from(other)))
+                .isInstanceOfSatisfying(ApiException.class, exception ->
+                        assertThat(exception.getCode()).isEqualTo("RESOURCE_ACCESS_DENIED"));
         verify(conversationRepository, never()).delete(any());
     }
 
@@ -230,8 +259,7 @@ class ConversationServiceTest {
         Conversation conversation = conversation(student, course);
         conversation.beginQuestion(Instant.now().minus(Duration.ofMinutes(30)));
         when(properties.getQuestionTimeout()).thenReturn(Duration.ofMinutes(5));
-        when(resourceAccessService.requireConversationAccess(
-                conversation.getId(), AuthenticatedUser.from(student))).thenReturn(conversation);
+        when(conversationRepository.findLockedById(conversation.getId())).thenReturn(Optional.of(conversation));
 
         conversationService.delete(conversation.getId(), AuthenticatedUser.from(student));
 

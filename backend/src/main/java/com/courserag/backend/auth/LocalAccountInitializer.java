@@ -39,8 +39,17 @@ public class LocalAccountInitializer implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         requirePassword("LOCAL_TEACHER_PASSWORD", properties.teacherPassword());
         requirePassword("LOCAL_STUDENT_PASSWORD", properties.studentPassword());
+        requireUsername("LOCAL_TEACHER_USERNAME", properties.teacherUsername());
+        requireUsername("LOCAL_STUDENT_USERNAME", properties.studentUsername());
         createIfAbsent(properties.teacherUsername(), properties.teacherDisplayName(), properties.teacherPassword(), Role.TEACHER);
         createIfAbsent(properties.studentUsername(), properties.studentDisplayName(), properties.studentPassword(), Role.STUDENT);
+    }
+
+    private void requireUsername(String variableName, String username) {
+        if (!LoginRequest.isValidUsername(username)) {
+            throw new IllegalStateException(variableName
+                    + " 只能包含 1～50 个字母、数字、下划线、点或连字符，且不能带首尾空白");
+        }
     }
 
     private void requirePassword(String variableName, String password) {

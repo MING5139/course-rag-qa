@@ -11,6 +11,8 @@ import com.courserag.backend.document.DocumentRepository;
 import com.courserag.backend.document.DocumentStatus;
 import com.courserag.backend.user.Role;
 import com.courserag.backend.user.UserAccountRepository;
+import jakarta.persistence.PessimisticLockException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -84,6 +86,7 @@ public class CourseService {
         if (documentRepository.existsByCourseId(courseId)) {
             throw ApiException.conflict("COURSE_NOT_EMPTY", "请先删除课程资料，再删除课程");
         }
+        lockConversations(courseId);
         if (conversationRepository.countActiveQuestions(
                 courseId, Instant.now().minus(conversationProperties.getQuestionTimeout())) > 0) {
             throw ApiException.conflict("COURSE_BUSY", "课程下仍有会话正在回答，请稍后再试");
@@ -91,6 +94,14 @@ public class CourseService {
         conversationRepository.deleteByCourseId(courseId);
         courseRepository.delete(course);
         courseRepository.flush();
+    }
+
+    private void lockConversations(UUID courseId) {
+        try {
+            conversationRepository.findLockedByCourseId(courseId);
+        } catch (PessimisticLockingFailureException | PessimisticLockException exception) {
+            throw ApiException.conflict("COURSE_BUSY", "课程下仍有会话正在回答，请稍后再试");
+        }
     }
 
     private CourseResponse toResponse(Course course) {

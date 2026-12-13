@@ -52,8 +52,13 @@ public class ResourceAccessService {
 
     @Transactional(readOnly = true)
     public Conversation requireConversationAccess(UUID conversationId, AuthenticatedUser user) {
-        Conversation conversation = conversationRepository.findById(conversationId)
-                .orElseThrow(() -> ApiException.notFound("CONVERSATION_NOT_FOUND", "会话不存在"));
+        return requireConversationAccess(
+                conversationRepository.findById(conversationId)
+                        .orElseThrow(() -> ApiException.notFound("CONVERSATION_NOT_FOUND", "会话不存在")),
+                user);
+    }
+
+    public Conversation requireConversationAccess(Conversation conversation, AuthenticatedUser user) {
         boolean studentOwner = user.role() == Role.STUDENT && conversation.getStudent().getId().equals(user.id());
         boolean courseTeacher = user.role() == Role.TEACHER && conversation.getCourse().getTeacher().getId().equals(user.id());
         if (!studentOwner && !courseTeacher) {

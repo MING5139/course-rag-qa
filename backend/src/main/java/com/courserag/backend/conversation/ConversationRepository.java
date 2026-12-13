@@ -34,6 +34,11 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
     @Query("select c from Conversation c join fetch c.student join fetch c.course where c.id = :id")
     Optional<Conversation> findLockedById(@Param("id") UUID id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "0"))
+    @Query("select c from Conversation c where c.course.id = :courseId")
+    List<Conversation> findLockedByCourseId(@Param("courseId") UUID courseId);
+
     @Modifying
     @Transactional
     @Query("update Conversation c set c.questionStartedAt = null where c.questionStartedAt is not null")

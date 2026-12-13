@@ -12,8 +12,10 @@ import com.courserag.backend.rag.RagQaCommand;
 import com.courserag.backend.rag.RagQaResult;
 import com.courserag.backend.user.Role;
 import com.courserag.backend.user.UserAccountRepository;
+import jakarta.persistence.PessimisticLockException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -101,7 +103,8 @@ public class ConversationService {
 
     @Transactional
     public void delete(UUID conversationId, AuthenticatedUser user) {
-        Conversation conversation = resourceAccessService.requireConversationAccess(conversationId, user);
+        Conversation conversation = lockForDelete(conversationId);
+        resourceAccessService.requireConversationAccess(conversation, user);
         Instant startedAt = conversation.getQuestionStartedAt();
         if (startedAt != null && startedAt.isAfter(Instant.now().minus(properties.getQuestionTimeout()))) {
             throw ApiException.conflict("CONVERSATION_BUSY", "会话正在回答中，请稍后再试");
@@ -110,6 +113,15 @@ public class ConversationService {
         conversationRepository.flush();
         log.info("Conversation deleted: conversationId={}, courseId={}, userId={}",
                 conversationId, conversation.getCourse().getId(), user.id());
+    }
+
+    private Conversation lockForDelete(UUID conversationId) {
+        try {
+            return conversationRepository.findLockedById(conversationId)
+                    .orElseThrow(() -> ApiException.notFound("CONVERSATION_NOT_FOUND", "会话不存在"));
+        } catch (PessimisticLockingFailureException | PessimisticLockException exception) {
+            throw ApiException.conflict("CONVERSATION_BUSY", "会话正在回答中，请稍后再试");
+        }
     }
 
     public QuestionResponse ask(UUID conversationId, QuestionRequest request, AuthenticatedUser user) {

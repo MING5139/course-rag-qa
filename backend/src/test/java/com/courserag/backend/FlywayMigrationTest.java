@@ -275,6 +275,50 @@ class FlywayMigrationTest {
     }
 
     @Test
+    void courseConversationLockUsesNowaitWhileAQuestionIsBeingPrepared() throws Exception {
+        String suffix = UUID.randomUUID().toString();
+        UserAccount teacher = userRepository.saveAndFlush(new UserAccount(
+                "cl-teacher-" + suffix, "课程锁测试教师", "$2a$12$test-only-hash", Role.TEACHER));
+        UserAccount student = userRepository.saveAndFlush(new UserAccount(
+                "cl-student-" + suffix, "课程锁测试学生", "$2a$12$test-only-hash", Role.STUDENT));
+        Course course = courseRepository.saveAndFlush(new Course(teacher, "课程锁测试课程-" + suffix, ""));
+        Conversation conversation = conversationRepository.saveAndFlush(
+                new Conversation(student, course, "新会话"));
+        UUID conversationId = conversation.getId();
+        UUID courseId = course.getId();
+        TransactionTemplate transactions = new TransactionTemplate(transactionManager);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Future<?> lockHolder = executor.submit(() -> transactions.executeWithoutResult(status -> {
+            conversationRepository.findLockedById(conversationId).orElseThrow();
+            locked.countDown();
+            try {
+                if (!release.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("测试未及时释放会话锁");
+                }
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("会话锁测试被中断", exception);
+            }
+        }));
+
+        try {
+            assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
+            long started = System.nanoTime();
+            assertThatThrownBy(() -> transactions.executeWithoutResult(status ->
+                    conversationRepository.findLockedByCourseId(courseId)))
+                    .isInstanceOf(PessimisticLockingFailureException.class);
+            long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+            assertThat(elapsedMillis).isLessThan(5000);
+        } finally {
+            release.countDown();
+            lockHolder.get(10, TimeUnit.SECONDS);
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void questionFlowKeepsMessageOrderAndBlocksOverlappingQuestions() {
         String suffix = UUID.randomUUID().toString();
         UserAccount teacher = userRepository.saveAndFlush(new UserAccount(

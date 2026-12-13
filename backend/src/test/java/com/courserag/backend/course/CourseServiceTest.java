@@ -17,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -105,6 +106,7 @@ class CourseServiceTest {
 
         courseService.delete(course.getId(), AuthenticatedUser.from(teacher));
 
+        verify(conversationRepository).findLockedByCourseId(course.getId());
         verify(conversationRepository).deleteByCourseId(course.getId());
         verify(courseRepository).delete(course);
     }
@@ -117,6 +119,22 @@ class CourseServiceTest {
         when(documentRepository.existsByCourseId(course.getId())).thenReturn(false);
         when(conversationProperties.getQuestionTimeout()).thenReturn(Duration.ofMinutes(5));
         when(conversationRepository.countActiveQuestions(eq(course.getId()), any())).thenReturn(1L);
+
+        assertThatThrownBy(() -> courseService.delete(course.getId(), AuthenticatedUser.from(teacher)))
+                .isInstanceOfSatisfying(ApiException.class, exception ->
+                        assertThat(exception.getCode()).isEqualTo("COURSE_BUSY"));
+        verify(conversationRepository, never()).deleteByCourseId(any());
+        verify(courseRepository, never()).delete(any());
+    }
+
+    @Test
+    void refusesToDeleteCourseWhileAQuestionIsBeingPrepared() {
+        UserAccount teacher = user(Role.TEACHER);
+        Course course = course(teacher, "数据结构");
+        when(resourceAccessService.requireManagedCourse(course.getId(), AuthenticatedUser.from(teacher))).thenReturn(course);
+        when(documentRepository.existsByCourseId(course.getId())).thenReturn(false);
+        when(conversationRepository.findLockedByCourseId(course.getId()))
+                .thenThrow(new PessimisticLockingFailureException("row is locked"));
 
         assertThatThrownBy(() -> courseService.delete(course.getId(), AuthenticatedUser.from(teacher)))
                 .isInstanceOfSatisfying(ApiException.class, exception ->

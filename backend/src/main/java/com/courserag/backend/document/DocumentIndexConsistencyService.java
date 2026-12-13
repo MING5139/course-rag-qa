@@ -43,8 +43,9 @@ public class DocumentIndexConsistencyService {
             return;
         }
         if (indexStates.truncated()) {
-            log.warn("Index state list was truncated, consistency check skipped to avoid acting on incomplete "
-                    + "data; raise INDEX_STATE_MAX_DOCUMENTS on the RAG service");
+            log.warn("Index state list was truncated at {} entries, consistency check skipped to avoid acting on "
+                            + "incomplete data; raise INDEX_STATE_MAX_DOCUMENTS on the RAG service",
+                    indexStates.states().size());
             return;
         }
         Map<UUID, Document> documents = documentRepository.findAll().stream()
