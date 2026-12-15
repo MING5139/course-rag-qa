@@ -42,6 +42,34 @@ class DocumentFileValidatorTest {
     }
 
     @Test
+    void acceptsLegacyDocAndPptWithOleSignature() {
+        ValidatedDocumentFile doc = validator.validate(file("chapter.doc",
+                "application/msword", legacyOffice()));
+        ValidatedDocumentFile ppt = validator.validate(file("slides.ppt",
+                "application/vnd.ms-powerpoint", legacyOffice()));
+        ValidatedDocumentFile untyped = validator.validate(file("slides.ppt",
+                "application/octet-stream", legacyOffice()));
+
+        assertThat(doc.extension()).isEqualTo("doc");
+        assertThat(ppt.extension()).isEqualTo("ppt");
+        assertThat(untyped.extension()).isEqualTo("ppt");
+    }
+
+    @Test
+    void rejectsLegacyExtensionWithoutOleContent() throws Exception {
+        assertThatThrownBy(() -> validator.validate(file("fake.doc",
+                        "application/msword", officeZip("word/document.xml"))))
+                .isInstanceOfSatisfying(ApiException.class, exception -> {
+                    assertThat(exception.getCode()).isEqualTo("DOCUMENT_CONTENT_INVALID");
+                    assertThat(exception.getMessage()).contains("另存为");
+                });
+        assertThatThrownBy(() -> validator.validate(file("fake.ppt",
+                        "application/vnd.ms-powerpoint", "PK-not-a-real-zip".getBytes())))
+                .isInstanceOfSatisfying(ApiException.class, exception ->
+                        assertThat(exception.getCode()).isEqualTo("DOCUMENT_CONTENT_INVALID"));
+    }
+
+    @Test
     void rejectsUnsupportedExtensionAndMismatchedMime() {
         assertThatThrownBy(() -> validator.validate(file("notes.txt", "text/plain", "notes".getBytes())))
                 .isInstanceOfSatisfying(ApiException.class, exception -> {
@@ -95,6 +123,14 @@ class DocumentFileValidatorTest {
 
     private MockMultipartFile file(String name, String mime, byte[] content) {
         return new MockMultipartFile("file", name, mime, content);
+    }
+
+    private byte[] legacyOffice() {
+        byte[] content = new byte[32];
+        System.arraycopy(new byte[]{
+                (byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0, (byte) 0xA1, (byte) 0xB1, 0x1A, (byte) 0xE1
+        }, 0, content, 0, 8);
+        return content;
     }
 
     private byte[] officeZip(String requiredEntry) throws IOException {

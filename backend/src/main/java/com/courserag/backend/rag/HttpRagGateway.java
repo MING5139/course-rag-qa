@@ -226,6 +226,8 @@ public class HttpRagGateway implements RagGateway {
             case "STORAGE_PATH_INVALID" -> "RAG 服务的资料存储目录配置不一致，请检查 RAG_STORAGE_ROOT 与后端存储路径";
             case "STORAGE_FILE_UNREADABLE" -> "RAG 服务无法读取资料原文件，请确认存储目录已挂载且文件存在";
             case "DOCUMENT_CONTENT_INVALID" -> "文档没有可提取的有效文字或文档结构无效";
+            case "LEGACY_CONVERTER_UNAVAILABLE" -> "服务端未安装 LibreOffice，无法解析 .doc/.ppt，请另存为 .docx/.pptx 后上传";
+            case "LEGACY_CONVERSION_FAILED" -> "旧版 Office 文档转换失败，请另存为 .docx/.pptx 后重试";
             default -> "文档解析或建库校验未通过，请检查资料与配置";
         };
     }

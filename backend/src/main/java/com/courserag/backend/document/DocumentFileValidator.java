@@ -19,6 +19,12 @@ public class DocumentFileValidator {
     private static final String PDF_MIME = "application/pdf";
     private static final String DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     private static final String PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+    private static final String DOC_MIME = "application/msword";
+    private static final String PPT_MIME = "application/vnd.ms-powerpoint";
+    private static final String OCTET_STREAM_MIME = "application/octet-stream";
+    private static final byte[] OLE_SIGNATURE = {
+            (byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0, (byte) 0xA1, (byte) 0xB1, 0x1A, (byte) 0xE1
+    };
 
     private final DocumentProperties properties;
 
@@ -39,12 +45,16 @@ public class DocumentFileValidator {
             case "pdf" -> PDF_MIME;
             case "docx" -> DOCX_MIME;
             case "pptx" -> PPTX_MIME;
+            case "doc" -> DOC_MIME;
+            case "ppt" -> PPT_MIME;
             default -> throw new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE",
-                    "仅支持 PDF、DOCX 和 PPTX 文件");
+                    "仅支持 PDF、DOC、DOCX、PPT 和 PPTX 文件");
         };
         String declaredMime = file.getContentType() == null
                 ? "" : file.getContentType().split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
-        if (!expectedMime.equals(declaredMime)) {
+        // Machines without a registered legacy Office MIME type send octet-stream; the signature check still applies.
+        boolean legacyMimeAccepted = isLegacyOffice(extension) && OCTET_STREAM_MIME.equals(declaredMime);
+        if (!expectedMime.equals(declaredMime) && !legacyMimeAccepted) {
             throw new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE",
                     "文件 MIME 类型与扩展名不一致");
         }
@@ -69,12 +79,22 @@ public class DocumentFileValidator {
         return dot < 0 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT);
     }
 
+    private boolean isLegacyOffice(String extension) {
+        return extension.equals("doc") || extension.equals("ppt");
+    }
+
     private void verifyContent(MultipartFile file, String extension) {
         try (InputStream input = file.getInputStream()) {
             byte[] header = input.readNBytes(8);
             if (extension.equals("pdf")) {
                 if (!startsWith(header, new byte[]{'%', 'P', 'D', 'F', '-'})) {
                     throw invalid("文件内容与 PDF 格式不符");
+                }
+                return;
+            }
+            if (isLegacyOffice(extension)) {
+                if (!startsWith(header, OLE_SIGNATURE)) {
+                    throw invalid("文件内容与旧版 Office 格式不符，请另存为 .docx 或 .pptx 后上传");
                 }
                 return;
             }
