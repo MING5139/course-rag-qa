@@ -120,6 +120,8 @@ python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 M4 问答还需要在 `rag-service/.env` 配置 `LLM_API_BASE`、`LLM_API_KEY` 和 `LLM_MODEL`。本机使用智谱 Z.AI 通用 OpenAI 兼容地址 `https://api.z.ai/api/paas/v4` 和 `glm-5.4`，密钥仅保存在被 Git 忽略的本地文件中。`LLM_TIMEOUT_SECONDS`、`LLM_MAX_ATTEMPTS`、`LLM_RETRY_BACKOFF_SECONDS` 控制调用上限和有限退避；`QA_TOP_K`、`QA_MIN_SIMILARITY`、`QA_MAX_CONTEXT_CHARS`、`QA_HISTORY_MESSAGES` 控制检索与上下文。没有 READY 资料或证据不足时直接统一拒答，不调用模型补写。
 
+上传 `.doc` / `.ppt` 旧版 Office 资料需要 RAG 服务所在机器安装 LibreOffice：RAG 会以无界面模式把文件转换成 `.docx` / `.pptx` 后走同一套解析。默认从 `PATH` 查找 `soffice`，找不到时用 `OFFICE_CONVERTER_PATH` 指定可执行文件绝对路径，`OFFICE_CONVERSION_TIMEOUT_SECONDS`（默认 60 秒）控制单次转换上限。未安装 LibreOffice 时这两种格式会直接失败并提示教师另存为新版格式，其余格式不受影响。
+
 本机已在被 Git 忽略的 `rag-service/.env` 配置阿里云百炼 OpenAI 兼容地址和 `qwen3.7-text-embedding`，实际验证维度为 256；`backend/.env` 保存一致的非敏感模型名。2026-12-09 已通过 17 条输入的真实跨批次调用，以及 PDF、DOCX、PPTX 建库、重建、删除和重启持久化冒烟。该模型不接受 64 维；其他机器应重新填写自己的密钥，不要复制本机密钥。
 
 后端和 RAG 服务的内部凭证必须一致，且不得复用浏览器 JWT。默认内部凭证只适用于本机开发；共享或部署环境必须覆盖。后端和 RAG 在 non-local/test 环境检测到空凭证或公开默认凭证时会拒绝启动。

@@ -292,8 +292,9 @@ RAG 服务必须在 SQL 检索时同时限定 `courseId`、Embedding 模型、�
 
 ### 6.3 文件与状态约束
 
-- 单文件必须非空且不超过 50 MB，每门课程最多 50 份；仅接受 PDF、DOCX、PPTX。
+- 单文件必须非空且不超过 50 MB，每门课程最多 50 份；仅接受 PDF、DOC、DOCX、PPT、PPTX。
 - 服务端同时检查扩展名、声明 MIME、文件特征；DOCX/PPTX 还检查 ZIP 中的必需内部条目，并按条目解压累计体积，超过 `app.documents.max-uncompressed-bytes`（默认 200 MB）即拒绝，防止压缩炸弹。
+- DOC/PPT 是二进制复合文档，只校验 OLE 文件特征（`D0 CF 11 E0 A1 B1 1A E1`）；声明 MIME 允许 `application/octet-stream`，因为未注册旧版 Office 类型的机器会这样上报。RAG 服务用 LibreOffice 无界面模式转换为 DOCX/PPTX 后走同一套解析，转换在独立临时目录和独立用户配置下执行，受 `OFFICE_CONVERSION_TIMEOUT_SECONDS`（默认 60 秒）限制；未安装或无法启动 LibreOffice 返回 422 `LEGACY_CONVERTER_UNAVAILABLE`，转换失败或超时返回 422 `LEGACY_CONVERSION_FAILED`，后端会提示教师另存为新版格式。
 - 存储路径由服务端使用课程 UUID 和资料 UUID 生成，忽略客户端路径；内容哈希用于同课程重复文件检测。
 - 重复内容返回 `409 DUPLICATE_DOCUMENT`，数量超限返回 `409 DOCUMENT_LIMIT_REACHED`。
 - 状态固定为 `PENDING → PARSING → READY/FAILED`；READY/FAILED 可重新进入 PENDING。非法操作返回 `409 INVALID_STATE_TRANSITION`。
@@ -304,7 +305,7 @@ RAG 服务必须在 SQL 检索时同时限定 `courseId`、Embedding 模型、�
 
 ### 6.4 M3 真实解析与向量索引
 
-- `POST /internal/documents/{documentId}/index`：校验内部凭证和请求后，真实解析 PDF/DOCX/PPTX，清洗与分段，调用所配置的 Embedding 提供方，并在 pgvector 中幂等替换该资料索引。
+- `POST /internal/documents/{documentId}/index`：校验内部凭证和请求后，真实解析 PDF/DOC/DOCX/PPT/PPTX（DOC/PPT 先经 LibreOffice 转换），清洗与分段，调用所配置的 Embedding 提供方，并在 pgvector 中幂等替换该资料索引。
 - 建库请求的 `storagePath` 必须是绝对路径且文件可读；路径不在 `RAG_STORAGE_ROOT` 内返回 422 `STORAGE_PATH_INVALID`，文件不存在或不可读返回 422 `STORAGE_FILE_UNREADABLE`，请求字段不合法返回 422 `INDEX_REQUEST_INVALID`。后端按错误码给出对应的可读失败原因，不暴露路径。
 - `DELETE /internal/documents/{documentId}/index`：在同一事务中删除知识分段和索引状态，无论原先是否存在均返回 204。
 - 两个端点要求 `X-Internal-Service-Token`；错误凭证返回 401。后端默认读取超时为 120 秒，对连接/读取超时与 5xx 做有限重试，非重试型 422 直接映射为安全失败原因。
@@ -321,7 +322,7 @@ RAG 服务必须在 SQL 检索时同时限定 `courseId`、Embedding 模型、�
 | 409 | `COURSE_NAME_CONFLICT`、`COURSE_NOT_EMPTY`、`COURSE_BUSY`、`CONVERSATION_BUSY`、`DUPLICATE_DOCUMENT`、`DOCUMENT_LIMIT_REACHED`、`INVALID_STATE_TRANSITION`、`QUESTION_IN_PROGRESS` |
 | 413 | `FILE_TOO_LARGE` |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` |
-| 422 | `DOCUMENT_CONTENT_INVALID`、`EMBEDDING_MODEL_CONFLICT`、`EMBEDDING_CONFIGURATION_ERROR` |
+| 422 | `DOCUMENT_CONTENT_INVALID`、`EMBEDDING_MODEL_CONFLICT`、`EMBEDDING_CONFIGURATION_ERROR`、`LEGACY_CONVERTER_UNAVAILABLE`、`LEGACY_CONVERSION_FAILED` |
 | 500 | `FILE_STORAGE_ERROR`、`FILE_DELETE_FAILED` |
 | 502 | `UPSTREAM_SERVICE_ERROR` |
 | 503 | `PROCESSING_QUEUE_FULL` |
