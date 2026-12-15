@@ -8,7 +8,7 @@ import pymupdf
 from docx import Document
 from pptx import Presentation
 
-from app.errors import DocumentContentError, StorageFileUnreadableError
+from app.errors import DocumentContentError, ServiceError, StorageFileUnreadableError
 from app.settings import Settings
 
 # ZWJ/ZWNJ are format characters too, but they join emoji and shape Persian and Indic text.
@@ -147,7 +147,7 @@ class PptxParser:
         segments = []
         for slide_number, slide in enumerate(presentation.slides, start=1):
             texts = []
-            for shape in sorted(slide.shapes, key=lambda item: (item.top, item.left)):
+            for shape in sorted(slide.shapes, key=_shape_position):
                 if shape.has_text_frame:
                     text = clean_text("\n".join(
                         paragraph.text for paragraph in shape.text_frame.paragraphs
@@ -161,6 +161,11 @@ class PptxParser:
                     slide_number,
                 ))
         return segments
+
+
+def _shape_position(shape: Any) -> tuple[bool, int, int]:
+    # Placeholders that inherit their position from the layout report None; keep them last.
+    return shape.top is None, shape.top or 0, shape.left or 0
 
 
 def parser_for(path: Path) -> DocumentParser:
@@ -177,7 +182,14 @@ def parser_for(path: Path) -> DocumentParser:
 def extract_document(path: Path) -> list[ExtractedSegment]:
     if not path.is_file():
         raise StorageFileUnreadableError("服务端无法读取原始文件", stage="PARSING")
-    segments = parser_for(path).parse(path)
+    try:
+        segments = parser_for(path).parse(path)
+    except ServiceError:
+        raise
+    except Exception as exception:
+        raise DocumentContentError(
+            "文档解析失败，文件可能已损坏或包含不支持的结构", exception
+        ) from exception
     if not any(clean_text(segment.text) for segment in segments):
         raise DocumentContentError("文档没有可提取的有效文字")
     return segments

@@ -4,7 +4,9 @@ import pymupdf
 import pytest
 from docx import Document
 from pptx import Presentation
+from pptx.util import Inches
 
+from app import documents
 from app.documents import (
     DocumentChunk,
     DocxParser,
@@ -77,6 +79,39 @@ def test_pptx_parser_preserves_slide_number_and_text_order(tmp_path: Path) -> No
     assert [segment.location.slide_number for segment in segments] == [1, 2]
     assert segments[0].text.splitlines() == ["Processes", "Address spaces"]
     assert segments[1].text.splitlines() == ["Threads", "Shared memory"]
+
+
+def test_pptx_parser_keeps_shapes_that_inherit_their_position(tmp_path: Path) -> None:
+    path = tmp_path / "course.pptx"
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[1])
+    slide.shapes.title.text = "进程"
+    slide.placeholders[1].text = "地址空间"
+    page_number = slide.shapes.add_textbox(Inches(1), Inches(5), Inches(2), Inches(1))
+    page_number.text_frame.text = "3"
+    page_number._element.spPr.remove(page_number._element.spPr.xfrm)
+    presentation.save(path)
+
+    segments = PptxParser().parse(path)
+
+    assert [segment.location.slide_number for segment in segments] == [1]
+    assert segments[0].text.splitlines() == ["进程", "地址空间", "3"]
+
+
+def test_unexpected_parser_failure_is_reported_as_invalid_content(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "course.pdf"
+    path.write_bytes(b"%PDF-1.7")
+
+    class BrokenParser:
+        def parse(self, _path: Path) -> list[ExtractedSegment]:
+            raise TypeError("'<' not supported between instances of 'NoneType' and 'Emu'")
+
+    monkeypatch.setattr(documents, "parser_for", lambda _path: BrokenParser())
+
+    with pytest.raises(DocumentContentError, match="解析失败"):
+        extract_document(path)
 
 
 def test_empty_and_corrupt_documents_are_rejected(tmp_path: Path) -> None:
