@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     chunk_overlap_chars: int = Field(default=100, ge=0, le=500)
     chunk_min_chars: int = Field(default=20, ge=1, le=500)
     index_state_max_documents: int = Field(default=1000, ge=1, le=10000)
+    office_converter_path: str = ""
+    office_conversion_timeout_seconds: float = Field(default=60, gt=0, le=600)
 
     @model_validator(mode="after")
     def validate_internal_service_token(self) -> "Settings":

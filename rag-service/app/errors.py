@@ -55,6 +55,16 @@ class IndexRequestInvalidError(ServiceError):
         super().__init__(422, "INDEX_REQUEST_INVALID", message, "VALIDATING", cause)
 
 
+class LegacyConverterUnavailableError(ServiceError):
+    def __init__(self, message: str, cause: Exception | None = None) -> None:
+        super().__init__(422, "LEGACY_CONVERTER_UNAVAILABLE", message, "PARSING", cause)
+
+
+class LegacyConversionFailedError(ServiceError):
+    def __init__(self, message: str, cause: Exception | None = None) -> None:
+        super().__init__(422, "LEGACY_CONVERSION_FAILED", message, "PARSING", cause)
+
+
 class ModelConflictError(ServiceError):
     def __init__(self, message: str) -> None:
         super().__init__(422, "EMBEDDING_MODEL_CONFLICT", message, "INDEXING")

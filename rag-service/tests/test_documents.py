@@ -1,3 +1,5 @@
+import shutil
+import subprocess
 from pathlib import Path
 
 import pymupdf
@@ -18,8 +20,15 @@ from app.documents import (
     clean_text,
     extract_document,
 )
-from app.errors import DocumentContentError, StorageFileUnreadableError
+from app.errors import (
+    DocumentContentError,
+    LegacyConversionFailedError,
+    LegacyConverterUnavailableError,
+    StorageFileUnreadableError,
+)
 from app.settings import Settings
+
+OLE_HEADER = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"legacy office content"
 
 
 def test_pdf_parser_preserves_page_order_and_removes_repeated_edges(tmp_path: Path) -> None:
@@ -112,6 +121,117 @@ def test_unexpected_parser_failure_is_reported_as_invalid_content(
 
     with pytest.raises(DocumentContentError, match="解析失败"):
         extract_document(path)
+
+
+def _convert_with(converted: Path, commands: list[list[str]]):
+    def run(command: list[str], **_kwargs) -> subprocess.CompletedProcess:
+        commands.append(command)
+        output_dir = Path(command[command.index("--outdir") + 1])
+        source = Path(command[-1])
+        shutil.copy(converted, output_dir / f"{source.stem}{converted.suffix}")
+        return subprocess.CompletedProcess(command, 0, b"", b"")
+
+    return run
+
+
+def test_legacy_doc_is_converted_and_parsed_like_docx(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    converted = tmp_path / "converted.docx"
+    document = Document()
+    document.add_heading("第一章", level=1)
+    document.add_paragraph("进程是资源分配的基本单位，内容长度满足分段要求。")
+    document.save(converted)
+    source = tmp_path / "course.doc"
+    source.write_bytes(OLE_HEADER)
+    commands: list[list[str]] = []
+    monkeypatch.setattr(documents, "resolve_office_converter", lambda: "soffice")
+    monkeypatch.setattr(documents, "get_settings", lambda: Settings())
+    monkeypatch.setattr(documents.subprocess, "run", _convert_with(converted, commands))
+
+    segments = extract_document(source)
+
+    assert [segment.text for segment in segments] == [
+        "第一章",
+        "进程是资源分配的基本单位，内容长度满足分段要求。",
+    ]
+    assert segments[1].location.heading == "第一章"
+    assert segments[1].location.heading_level == 1
+    assert "--headless" in commands[0]
+    assert any(argument.startswith("-env:UserInstallation=") for argument in commands[0])
+
+
+def test_legacy_ppt_is_converted_and_parsed_like_pptx(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    converted = tmp_path / "converted.pptx"
+    presentation = Presentation()
+    for title, body in (("进程", "地址空间"), ("线程", "共享内存")):
+        slide = presentation.slides.add_slide(presentation.slide_layouts[1])
+        slide.shapes.title.text = title
+        slide.placeholders[1].text = body
+    presentation.save(converted)
+    source = tmp_path / "course.ppt"
+    source.write_bytes(OLE_HEADER)
+    monkeypatch.setattr(documents, "resolve_office_converter", lambda: "soffice")
+    monkeypatch.setattr(documents, "get_settings", lambda: Settings())
+    monkeypatch.setattr(documents.subprocess, "run", _convert_with(converted, []))
+
+    segments = extract_document(source)
+
+    assert [segment.location.slide_number for segment in segments] == [1, 2]
+    assert segments[0].text.splitlines() == ["进程", "地址空间"]
+
+
+def test_missing_office_converter_is_reported_as_unavailable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "course.doc"
+    source.write_bytes(OLE_HEADER)
+    monkeypatch.setattr(documents, "get_settings", lambda: Settings(office_converter_path=""))
+    monkeypatch.setattr(documents.shutil, "which", lambda _candidate: None)
+
+    with pytest.raises(LegacyConverterUnavailableError) as error:
+        extract_document(source)
+
+    assert error.value.status_code == 422
+    assert error.value.code == "LEGACY_CONVERTER_UNAVAILABLE"
+
+
+def test_failed_and_timed_out_office_conversions_are_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "course.ppt"
+    source.write_bytes(OLE_HEADER)
+    monkeypatch.setattr(documents, "resolve_office_converter", lambda: "soffice")
+    monkeypatch.setattr(documents, "get_settings", lambda: Settings())
+    monkeypatch.setattr(
+        documents.subprocess,
+        "run",
+        lambda command, **_kwargs: subprocess.CompletedProcess(command, 1, b"", b"error"),
+    )
+
+    with pytest.raises(LegacyConversionFailedError) as failed:
+        extract_document(source)
+    assert failed.value.code == "LEGACY_CONVERSION_FAILED"
+
+    def time_out(command: list[str], **_kwargs) -> subprocess.CompletedProcess:
+        raise subprocess.TimeoutExpired(command, 1)
+
+    monkeypatch.setattr(documents.subprocess, "run", time_out)
+
+    with pytest.raises(LegacyConversionFailedError, match="超时"):
+        extract_document(source)
+
+
+def test_windows_launcher_is_replaced_with_the_blocking_variant(tmp_path: Path) -> None:
+    launcher = tmp_path / "soffice.exe"
+    launcher.write_bytes(b"")
+    console = tmp_path / "soffice.com"
+    console.write_bytes(b"")
+
+    assert documents._blocking_converter(str(launcher)) == str(console)
+    assert documents._blocking_converter(str(console)) == str(console)
 
 
 def test_empty_and_corrupt_documents_are_rejected(tmp_path: Path) -> None:

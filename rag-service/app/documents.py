@@ -1,5 +1,10 @@
 import re
+import shutil
+import subprocess
+import tempfile
 import unicodedata
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -8,8 +13,14 @@ import pymupdf
 from docx import Document
 from pptx import Presentation
 
-from app.errors import DocumentContentError, ServiceError, StorageFileUnreadableError
-from app.settings import Settings
+from app.errors import (
+    DocumentContentError,
+    LegacyConversionFailedError,
+    LegacyConverterUnavailableError,
+    ServiceError,
+    StorageFileUnreadableError,
+)
+from app.settings import Settings, get_settings
 
 # ZWJ/ZWNJ are format characters too, but they join emoji and shape Persian and Indic text.
 INVISIBLE_CHARACTERS = frozenset({"\u200b", "\u00ad", "\ufeff"})
@@ -168,6 +179,80 @@ def _shape_position(shape: Any) -> tuple[bool, int, int]:
     return shape.top is None, shape.top or 0, shape.left or 0
 
 
+def resolve_office_converter() -> str:
+    configured = get_settings().office_converter_path.strip()
+    if configured:
+        return _blocking_converter(configured)
+    for candidate in ("soffice.com", "soffice", "libreoffice"):
+        found = shutil.which(candidate)
+        if found:
+            return _blocking_converter(found)
+    raise LegacyConverterUnavailableError(
+        "服务端未安装 LibreOffice，无法解析 .doc/.ppt，请另存为 .docx/.pptx 后上传"
+    )
+
+
+def _blocking_converter(converter: str) -> str:
+    # On Windows soffice.exe detaches and returns before the conversion finishes; soffice.com waits.
+    if converter.lower().endswith(".exe"):
+        console_variant = converter[:-4] + ".com"
+        if Path(console_variant).is_file():
+            return console_variant
+    return converter
+
+
+@contextmanager
+def convert_legacy_office(path: Path, target_suffix: str) -> Iterator[Path]:
+    converter = resolve_office_converter()
+    timeout = get_settings().office_conversion_timeout_seconds
+    with tempfile.TemporaryDirectory(prefix="course-rag-office-") as workspace:
+        output_dir = Path(workspace) / "out"
+        output_dir.mkdir()
+        profile_dir = Path(workspace) / "profile"
+        command = [
+            converter,
+            "--headless",
+            "--norestore",
+            "--invisible",
+            f"-env:UserInstallation={profile_dir.as_uri()}",
+            "--convert-to",
+            target_suffix.lstrip("."),
+            "--outdir",
+            str(output_dir),
+            str(path),
+        ]
+        try:
+            completed = subprocess.run(
+                command, capture_output=True, timeout=timeout, check=False
+            )
+        except subprocess.TimeoutExpired as exception:
+            raise LegacyConversionFailedError(
+                "旧版 Office 文档转换超时，请另存为 .docx/.pptx 后重试", exception
+            ) from exception
+        except OSError as exception:
+            raise LegacyConverterUnavailableError(
+                "服务端无法启动 LibreOffice，无法解析 .doc/.ppt，请另存为 .docx/.pptx 后上传",
+                exception,
+            ) from exception
+        converted = output_dir / f"{path.stem}{target_suffix}"
+        if completed.returncode != 0 or not converted.is_file():
+            raise LegacyConversionFailedError(
+                "旧版 Office 文档转换失败，请另存为 .docx/.pptx 后重试",
+                RuntimeError(f"converter exited with {completed.returncode}"),
+            )
+        yield converted
+
+
+class LegacyOfficeParser:
+    def __init__(self, target_suffix: str, parser: DocumentParser) -> None:
+        self.target_suffix = target_suffix
+        self.parser = parser
+
+    def parse(self, path: Path) -> list[ExtractedSegment]:
+        with convert_legacy_office(path, self.target_suffix) as converted:
+            return self.parser.parse(converted)
+
+
 def parser_for(path: Path) -> DocumentParser:
     suffix = path.suffix.lower()
     if suffix == ".pdf":
@@ -176,7 +261,11 @@ def parser_for(path: Path) -> DocumentParser:
         return DocxParser()
     if suffix == ".pptx":
         return PptxParser()
-    raise DocumentContentError("仅支持 PDF、DOCX 和 PPTX 文档")
+    if suffix == ".doc":
+        return LegacyOfficeParser(".docx", DocxParser())
+    if suffix == ".ppt":
+        return LegacyOfficeParser(".pptx", PptxParser())
+    raise DocumentContentError("仅支持 PDF、DOC、DOCX、PPT 和 PPTX 文档")
 
 
 def extract_document(path: Path) -> list[ExtractedSegment]:
