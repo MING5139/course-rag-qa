@@ -184,6 +184,21 @@ describe('M2 course workflows and M3 document indexing', () => {
     wrapper.unmount()
   })
 
+  it('accepts legacy office files and sends them to the upload API', async () => {
+    listDocumentsMock.mockResolvedValue([])
+    uploadDocumentMock.mockResolvedValue(document('PENDING'))
+    const wrapper = mountDocuments()
+    await flushPromises()
+    const file = new File(['legacy'], '第一章.ppt', { type: 'application/vnd.ms-powerpoint' })
+    await chooseFile(wrapper, file)
+
+    await wrapper.get('.upload-panel').trigger('submit')
+    await flushPromises()
+
+    expect(uploadDocumentMock).toHaveBeenCalledWith('course-1', file)
+    wrapper.unmount()
+  })
+
   it('rejects an invalid client-side file without calling upload API', async () => {
     listDocumentsMock.mockResolvedValue([])
     const wrapper = mountDocuments()

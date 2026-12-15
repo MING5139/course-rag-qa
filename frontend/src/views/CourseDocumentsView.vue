@@ -55,7 +55,7 @@ function selectFile(event: Event): void {
 }
 
 function validateFile(file: File): string | null {
-  if (!/\.(pdf|docx|pptx)$/i.test(file.name)) return '仅支持 PDF、DOCX 和 PPTX 文件。'
+  if (!/\.(pdf|doc|docx|ppt|pptx)$/i.test(file.name)) return '仅支持 PDF、DOC、DOCX、PPT 和 PPTX 文件。'
   if (file.size <= 0) return '不能上传空文件。'
   if (file.size > MAX_FILE_SIZE) return '单个资料不能超过 50 MB。'
   return null
@@ -180,7 +180,7 @@ onUnmounted(() => {
           ref="fileInput"
           data-test="document-file"
           type="file"
-          accept=".pdf,.docx,.pptx"
+          accept=".pdf,.doc,.docx,.ppt,.pptx"
           :disabled="uploading"
           @change="selectFile"
         >
