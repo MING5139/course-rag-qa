@@ -26,8 +26,8 @@ __pycache__/
 .ruff_cache/
 
 # Runtime data
-storage/uploads/
-storage/e2e-uploads/
+**/storage/uploads/
+**/storage/e2e-uploads/
 *.log
 
 # IDE and OS
